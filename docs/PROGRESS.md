@@ -211,6 +211,8 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
   - M2C-29 now records the web CSP gaps. M2C-08 and SBR-03 are FIXED-VERIFIED. NEW-03 and SBR-01 are corrected.
   - Unresolved: 0 CRITICAL or HIGH, 51 MEDIUM, 95 LOW.
 - **PO-20ci.** The PO confirmed that no one else has access to the Azure subscription or the resource group, and accepted Container Apps secrets for the trial. SST-04 is DEFERRED-WITH-REASON until someone else gets Azure access, or production.
+- **Actions history cleaned up** (the PO chose option A). Deleted 121 runs that had failed or been cancelled, that no tracked file cites, and that were not deploy runs: 63 CI failures, 40 CI cancellations, 14 CodeQL failures, 1 CodeQL cancellation and 3 Dependabot failures. Kept: all 30 cited runs, all 5 deploy runs and every green run. 253 runs remain. The workflows themselves were all in use, so none was removed.
+- **Dependabot fix.** The docker-compose job failed (run 46167965458, kept as the record): after 6c7e226 it looked up `tether-dev-postgres` on Docker Hub, but that image is only built locally. The compose entry now ignores it. The base image is still watched through `infra/local`, which already proposed postgres 16.16 (PR #27).
 
 **Next (each deploy approved by the PO):**
 1. The PO tests Google sign-in behind Entra (Run A checks in `infra/README.md`).

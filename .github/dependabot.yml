@@ -26,6 +26,10 @@ updates:
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 3
+    ignore:
+      # Built locally from infra/local/postgres-dev.Dockerfile (the docker entry below watches its base image). It is in
+      # no registry, so looking it up fails the whole update job (run 46167965458, 2026-11-28).
+      - dependency-name: tether-dev-postgres
   # The local-only images: the dev database (postgres-dev.Dockerfile) and the rehearsal tools (rehearsal.Dockerfile).
   - package-ecosystem: docker
     directory: /infra/local
