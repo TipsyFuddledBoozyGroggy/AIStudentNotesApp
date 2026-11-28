@@ -205,7 +205,12 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
     - actionlint and the compose configs: clean.
     - A fresh volume initializes, with no process running as root.
     - A volume made by the upstream image opens with its data.
-  - **Not checked yet:** the pull request run on GitHub.
+  - **On GitHub:** PR #26 CI run 46166163936 passed every job. The Trivy job was green for the first time: 0 findings in the dev database image, with no ignore list, and 0 in the four Dockerfiles. Merged as 6c7e226.
+- **Findings register pass** (QA, reviewed by the Lead):
+  - New: SST-01 (the database firewall admits any address inside Azure, MEDIUM), SST-02 (no test of the Google egress guard's refusal, LOW), SST-03 (the deployed images are never scanned, MEDIUM), SST-04 (Container Apps secrets, MEDIUM).
+  - M2C-29 now records the web CSP gaps. M2C-08 and SBR-03 are FIXED-VERIFIED. NEW-03 and SBR-01 are corrected.
+  - Unresolved: 0 CRITICAL or HIGH, 51 MEDIUM, 95 LOW.
+- **PO-20ci.** The PO confirmed that no one else has access to the Azure subscription or the resource group, and accepted Container Apps secrets for the trial. SST-04 is DEFERRED-WITH-REASON until someone else gets Azure access, or production.
 
 **Next (each deploy approved by the PO):**
 1. The PO tests Google sign-in behind Entra (Run A checks in `infra/README.md`).

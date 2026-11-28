@@ -28,6 +28,7 @@ Local development never needs Azure. The hosted trial is described in `infra/REA
 - PO-20cf: cloud proof of concept first, on the mocks, behind Microsoft sign-in.
 - PO-20cg: make the site live and working. Invite-only Google sign-in first, then real Azure Speech and Claude. Export-all and delete-account come before any other user (PO-20ax).
 - PO-20ch: open findings do not hold up the go-live; keep fixing them and keep the registers accurate.
+- PO-20ci: the deployed secrets stay Container Apps secrets (no Key Vault) for the trial, because no one besides the PO has Azure access. Revisit before anyone else gets Azure access, and before production.
 - Still needing the PO's own go each time: each deploy, real classroom recording or recording anyone else, showing the app to anyone, accepting vendor terms (the PO does that in person), spending beyond the budget, changing G1 consent wording.
 - Gates: G1 BLOCKED, G2 UNVERIFIED, G3 and G4 NOT_RUN, G5 BLOCKED / NOT_VERIFIED. Nothing is marked PASS.
 

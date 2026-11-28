@@ -132,7 +132,7 @@ The infra-scripts CI job exists because Azure refused the template in a run for 
 
 ## Trivy and the dev database image
 
-`image-scan` gates on the dev database image that `infra/local/postgres-dev.Dockerfile` builds from `postgres:16.15-alpine` (pinned by digest). There is no ignore list. Local and CI only; a deployed database is Azure's managed Postgres.
+`image-scan` gates on the dev database image that `infra/local/postgres-dev.Dockerfile` builds from `postgres:16.15-alpine` (pinned by digest). There is no ignore list. Local and CI only; a deployed database is Azure's managed Postgres. First green run: PR #26, CI run 46166163936 (2026-11-28): the dev database image 0 findings, the four Dockerfiles 0.
 
 Until 2026-11-28 the job scanned the upstream image directly and failed on every PR run. Run records read on 2026-11-28:
 - 41331403769 (2026-11-01, before an ignore file existed): 26 HIGH in the Go standard library of `/usr/local/bin/gosu` (gosu 1.19, go1.24.6). `.trivyignore.yaml` then ignored those IDs for that path until 2026-12-01.
@@ -151,7 +151,7 @@ A local scan on 2026-11-28 (Trivy 0.69.3, as in CI) found no clean postgres 16.1
 
 ## Known limits
 
-- **PR-only jobs have run, on Dependabot PRs only.** All 25 PRs ever opened are Dependabot PRs (10 open, 15 closed, none merged). `dependency-review` passed on them (for example 45979328130, 45083059394). `image-scan` (Trivy) failed on every one of those runs because of the upstream postgres image's own packages (see "Trivy and the dev database image"). Corrected 2026-11-28: the 2026-11-27 version of this file said the 26 findings in 45979328130 were the gosu ones and the ignore file was not applied; they were krb5-libs, libxml2 and libxslt, and the ignore file worked.
+- **PR-only jobs ran on Dependabot PRs only until 2026-11-28**, when the first maintainer PR (#26, run 46166163936) passed both. The other 25 PRs are Dependabot PRs (10 open, 15 closed, none merged). `dependency-review` passed on them (for example 45979328130, 45083059394). `image-scan` (Trivy) failed on every one of those runs because of the upstream postgres image's own packages (see "Trivy and the dev database image"). Corrected 2026-11-28: the 2026-11-27 version of this file said the 26 findings in 45979328130 were the gosu ones and the ignore file was not applied; they were krb5-libs, libxml2 and libxslt, and the ignore file worked.
 - Branch protection on `main` (read 2026-11-27 with `gh api .../branches/main/protection`): the required check is `ci result (all required jobs)`, not shard names; no required reviews; force pushes off; not enforced for admins (SEC-040).
 - **Flaky tests.**
   - Run 46078651462 (2026-11-27, commit b9a6367) failed once in `RealtimeAudioTests.Timecodes_come_from_accepted_sample_counts_not_from_the_client_supplied_offset` with "The remote end closed the connection" and passed on rerun. Not fixed.
