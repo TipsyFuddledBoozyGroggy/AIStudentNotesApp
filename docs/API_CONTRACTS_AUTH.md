@@ -4,6 +4,9 @@
 `src/shared/contracts/auth.v1/`. Where the schemas and this document disagree, this document wins and the schema is a bug.
 Additive changes (a new `purpose` such as `reauth` for ADR-021 or `connect` for PO-9d, a new `landing` key) change this document
 and the schemas first. This contract replaces the sign-in part of the draft `calendar.v1` section 5.1; `connect` stays there.
+**Amended 2026-11-28 (GLS-01, Lead ruling LD-2026-11-28, revised after the security review):** section 8 only (marked there). Starts
+gained a per-client budget, and the client address now comes from one trusted forwarded-header hop. No route, schema, status code or
+outcome changed.
 
 ## 1. Conventions
 
@@ -110,15 +113,33 @@ cookies travel on it.
 
 ## 8. Limits (defaults in code, configurable under `RateLimiting:`)
 
+> **Amended 2026-11-28 (GLS-01, LD-2026-11-28, revised the same day after the security review):** the per-client start budget, the
+> shared bucket for address-less starts, the one-hop client address and the checks that hold it are new. Before that, starts had the
+> global and per-binder buckets only and forwarded headers were not trusted.
+
 | Route | Buckets |
 |---|---|
-| start | global 300/min (`AuthStartPermitPerMinute`), plus 10/min per binder hash when the request carries a binder cookie (`AuthStartPerBinderPermitPerMinute`). The global permit is taken first, so per-binder partitions are bounded by it. |
+| start | in this order: 20/min per client address (`AuthStartPerClientPermitPerMinute`; IPv4 per address, IPv6 per /64), then global 300/min (`AuthStartPermitPerMinute`), then 10/min per binder hash when the request carries a binder cookie (`AuthStartPerBinderPermitPerMinute`). A client refused by its own budget spends nothing of the global one (GLS-01). The global permit is taken before a per-binder partition is touched, so per-binder partitions are bounded by it. A start whose client address is internal (10/8, 172.16/12, 192.168/16, 100.64/10, 127/8, 169.254/16, 0/8, or IPv6 loopback, link-local, site-local or unique local) stands for a proxy, not a client: when trusted proxies are configured, all such starts share ONE bucket of the per-client size and the API logs a warning (at most once an hour, shapes only); when none are configured (local stacks), they get the global budget only. |
 | callback, valid (the state row is live and the binder cookie matches it) | global 300/min (`AuthCallbackPermitPerMinute`), plus 10/min per binder (`AuthCallbackPerBinderPermitPerMinute`) |
 | callback, anything else (bad or unknown state, missing or mismatched binder) | its own 30/min bucket (`AuthCallbackInvalidPermitPerMinute`). A forged cookie value cannot reach the valid budget, so a flood of forged callbacks never starves real returns. Telling the two apart costs one primary-key read, before any budget is spent. |
 | state rows | at most 3,000 live rows (`Auth:Google:MaxLiveStates`); start answers 429 above it |
 
-Forwarded headers are not trusted (ADR-022 R6), so in Azure "global" means every visitor shares the bucket. For the Lead's ruling on
-which hop to trust, the API logs the SHAPE of the chain outside Development (`Diagnostics:ForwardedChainLog:Enabled`, default on): the
-number of `X-Forwarded-For` entries and, per entry, private or public and IPv4 or IPv6, plus the same for the connecting peer. That is
-logged for the first 20 requests after start (health probes excluded), then at most once an hour. It never logs an address. Rejected starts are
-`429 rate_limited` with `Retry-After`. Rejected callbacks are the `302 rate_limited` outcome.
+The client address is the connecting peer, or, when the peer is a trusted proxy (`Security:TrustedProxyNetworks`), the LAST
+`X-Forwarded-For` entry and nothing to its left (LD-2026-11-28). Only X-Forwarded-For is taken from a trusted peer; X-Forwarded-Proto is
+not, and the API refuses to start with `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`. In Azure the API trusts 10.0.0.0/8, 172.16.0.0/12,
+192.168.0.0/16 and 100.64.0.0/10 (`infra/main.bicep`), because Azure's public ingress appends the real client address as the last entry
+whatever the client sent (measured, ADR-022 R6) and, while the API's ingress is internal, every peer is inside the environment. That
+trust holds only while the API has no public ingress. What checks it, and no more: before a deploy and in CI,
+`infra/scripts/release-guard.sh` reads the template's text by the rules in its header; after a deploy, `infra/scripts/smoke.sh` reads the
+live API app and fails the run unless its ingress `external` and every additional port's `external` are false (and the live web app unless it has no trusted-proxy setting).
+Without trusted networks (local stacks) every caller has an internal address, so starts get the global budget only, and outside
+Development the API logs a warning at startup.
+
+Not an auth.v1 route, recorded here because it is part of the same change: `/health/*` answers 404 when the request carries
+X-Forwarded-For or X-Original-For, whatever its address (everything that comes through the web app does; the platform's probes do not).
+
+The API logs the SHAPE of the chain outside Development (`Diagnostics:ForwardedChainLog:Enabled`, default on): the number of
+`X-Forwarded-For` entries and, per entry, private or public and IPv4 or IPv6, plus the same for the connecting peer, the name of the
+internal range the peer is in (for example `100.64.0.0/10`) and whether it is a trusted proxy. That is logged for the first 20 requests
+after start (health probes excluded), then at most once an hour. It never logs an address. Rejected starts are `429 rate_limited` with
+`Retry-After`. Rejected callbacks are the `302 rate_limited` outcome.

@@ -388,7 +388,9 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
     configuration: {
       activeRevisionsMode: 'Single'
       ingress: {
-        external: false // never reachable from the internet; only other apps in this environment (the web app)
+        // Never reachable from the internet; only other apps in this environment (the web app). Keep this line exactly
+        // `external: false`, alone, with this comment above it: release-guard.sh accepts trusted proxies only for that shape.
+        external: false
         targetPort: apiPort
         transport: 'auto' // HTTP/1.1 and WebSocket upgrades (/hubs, /ingest)
         // The web image proxies to http://<apiAppName>. That hop stays inside the environment and never leaves it;
@@ -432,6 +434,23 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
               // Host header the API accepts: the name the web proxy calls it by, plus its internal full name.
               // If every /api call answers 400, the platform is sending a different Host: see infra/README.md.
               { name: 'AllowedHosts', value: '${apiAppName};${apiInternalFqdn}' }
+              // GLS-01, LD-2026-11-28: trust exactly one forwarded-header hop. The API takes the LAST X-Forwarded-For entry (ForwardLimit 1
+              // in code) and only when the connecting peer is in one of these ranges. Measured (ADR-022 R6): Azure's public ingress appends
+              // the real client address last and keeps what the client sent to its left, and the API's peer is a private IPv4 address.
+              // Which private range was not measured, so all four private-use ranges are listed: the RFC 1918 three and 100.64.0.0/10
+              // (shared address space, used inside cloud networks). None of them is routed from the internet. While the API's ingress is
+              // internal its peers are inside this environment, so the ranges' width does not widen who can set the header; the ingress
+              // does. Loopback, link-local and 0/8 are left out: no proxy of ours sits there. The API logs whether its peer was trusted
+              // (ForwardedChainLog). SAFE ONLY WHILE THE API HAS NO PUBLIC INGRESS. What checks that, and no more:
+              //  - before a deploy and in CI, release-guard.sh reads this file's TEXT (rules in its header): an app with a trusted-proxy
+              //    setting must have a literally internal ingress, and an app that may be public must have settings it can read;
+              //  - after a deploy, smoke.sh reads the LIVE API app and fails the run unless its ingress `external` and every additional port's `external` are false, and the live
+              //    web app unless it has no trusted-proxy setting.
+              // Neither watches the apps between deploys.
+              { name: 'Security__TrustedProxyNetworks__0', value: '10.0.0.0/8' }
+              { name: 'Security__TrustedProxyNetworks__1', value: '172.16.0.0/12' }
+              { name: 'Security__TrustedProxyNetworks__2', value: '192.168.0.0/16' }
+              { name: 'Security__TrustedProxyNetworks__3', value: '100.64.0.0/10' }
               { name: 'Database__MigrateOnStartup', value: 'true' }
               { name: 'Syllabus__Worker__PollMilliseconds', value: string(apiSyllabusWorkerPollMs) }
               // --- Google sign-in, invite list, key ring (ADR-022 section 2; the API refuses to start if one is wrong) ---
@@ -446,9 +465,8 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
               { name: 'DataProtection__Certificate', secretRef: 'dp-cert' }
               // Deliberately NOT set:
               //  - Auth__DevLogin__Enabled: never, in any access mode (see above).
-              //  - Security__TrustedProxies / TrustedProxyNetworks: forwarded headers stay untrusted until the hop chain has
-              //    been measured (ADR-022 R6). Effect: the API sees every caller as one address (per-IP limits are shared).
-              //  - RateLimiting__AuthStart*, AuthCallback*: the defaults in code apply (ADR-022 section 2).
+              //  - Security__TrustedProxies (single addresses): the networks above cover the peer.
+              //  - RateLimiting__AuthStart*, AuthCallback*: the defaults in code apply (ADR-022 section 2, GLS-01).
               //  - DataProtection__KeysPath: honoured in Development only.
               //  - Ai__Provider, Speech__Provider, Docs__Provider, Syllabus__*: defaults are the mocks; the API refuses anything else.
             ],
@@ -473,8 +491,12 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = {
               failureThreshold: 3
             }
             {
-              // /health/ready opens a database connection. Probes count against the API's anonymous per-IP limit
-              // (60 a minute); these three together stay under 6 a minute.
+              // /health/ready opens a database connection. Probes have their own per-IP bucket in the API (60 a minute, apart
+              // from the anonymous bucket, so other traffic cannot get them answered 429); these three together stay under 6 a minute.
+              // The web proxy can reach /health through dot segments (/api/%2e%2e/health/live, GLS-01 review F4), so the API answers
+              // 404 to a health request that carries X-Forwarded-For or X-Original-For (everything from outside does), whatever its
+              // address. These probes send only a Host header, so they are answered; the first one logs its address range (shape only).
+              // If one is ever refused, the API logs "A /health request was answered 404" and the revision never becomes ready.
               type: 'Readiness'
               httpGet: { path: '/health/ready', port: apiPort, scheme: 'HTTP', httpHeaders: [{ name: 'Host', value: apiAppName }] }
               periodSeconds: 30

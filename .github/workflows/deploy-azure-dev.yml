@@ -159,15 +159,21 @@ jobs:
             fi
             # The tag is only as good as where it was put. Check what it points at: the template AT the tag must itself
             # be free of dev login (content, not position). A tag on a dev-login commit is refused here.
-            if ! git show "${base}:infra/main.bicep" > "$RUNNER_TEMP/tag-main.bicep" 2>/dev/null; then : > "$RUNNER_TEMP/tag-main.bicep"; fi
-            bash infra/scripts/release-guard.sh "$RUNNER_TEMP/tag-main.bicep" "the tag ${GO_LIVE_TAG}"
+            # The whole infra/ folder of that commit, so the guard can read the template's modules (GLS-01). A failed unpack
+            # leaves no main.bicep, which the guard refuses as unreadable.
+            rm -rf "$RUNNER_TEMP/tag-infra" && mkdir -p "$RUNNER_TEMP/tag-infra"
+            if ! git archive "$base" infra | tar -x -C "$RUNNER_TEMP/tag-infra"; then rm -rf "$RUNNER_TEMP/tag-infra/infra"; fi
+            bash infra/scripts/release-guard.sh "$RUNNER_TEMP/tag-infra/infra/main.bicep" "the tag ${GO_LIVE_TAG}"
             target="$release"
           else
             target="$GITHUB_SHA"
           fi
           # Whatever commit is deployed, its own template must run the API as Production with no dev-login variable.
-          if ! git show "${target}:infra/main.bicep" > "$RUNNER_TEMP/target-main.bicep" 2>/dev/null; then : > "$RUNNER_TEMP/target-main.bicep"; fi
-          bash infra/scripts/release-guard.sh "$RUNNER_TEMP/target-main.bicep" "the commit to deploy"
+          # It must also trust forwarded headers only behind a literally internal ingress (GLS-01); modules are read from the
+          # same unpacked infra/ folder.
+          rm -rf "$RUNNER_TEMP/target-infra" && mkdir -p "$RUNNER_TEMP/target-infra"
+          if ! git archive "$target" infra | tar -x -C "$RUNNER_TEMP/target-infra"; then rm -rf "$RUNNER_TEMP/target-infra/infra"; fi
+          bash infra/scripts/release-guard.sh "$RUNNER_TEMP/target-infra/infra/main.bicep" "the commit to deploy"
           # Images are built only for the newest commit, and only when the run is allowed to bring new code.
           build=true
           if [ -n "$release" ] || [ "$GATE_ONLY" = "true" ]; then build=false; fi

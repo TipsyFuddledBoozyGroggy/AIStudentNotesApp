@@ -638,6 +638,8 @@ jobs:
         run: bash infra/scripts/tests/smoke-cases.sh
       - name: Template circle-check case tests
         run: bash infra/scripts/tests/template-cycles-cases.sh
+      - name: Local TLS front case tests (appends the client to X-Forwarded-For, GLS-01)
+        run: bash infra/scripts/tests/tls-proxy-cases.sh
       - name: Template compiles, lints and has no dependency circle
         env:
           BICEP_VERSION: v0.49.2 # same pin as deploy-azure-dev.yml

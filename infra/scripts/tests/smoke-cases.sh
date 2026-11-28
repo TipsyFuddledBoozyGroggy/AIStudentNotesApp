@@ -36,14 +36,16 @@ fail=0
 # write_azure <dir> [key=value ...]   Fixture set for the fake az. Keys and defaults:
 #   env=Production  devlogin=no|yes|lower  active=1|2  ready=yes|no  auth=off|on|missing|other-client  image=<ref>  api=yes|no
 #   web=external|internal|no-ingress|missing (the web app's ingress, for close-web.sh)
+#   apiingress=internal|external|none|text|portmap|portmap-internal (the API app's live ingress; text = "false" as a string; portmap = an external additional port)  webtrust=no|yes|switch|unreadable (GLS-01)
 #   mark=<file>[,<file>...]  empty marker files the fake az reacts to: az-down, auth-unreadable, patch-refused, patch-ignored, cli-refused, cli-ignored
 write_azure() {
   local dir="$1"; shift
-  local env=Production devlogin=no active=1 ready=yes auth=off image="$API_IMAGE" api=yes web=external mark="" kv
+  local env=Production devlogin=no active=1 ready=yes auth=off image="$API_IMAGE" api=yes web=external mark="" apiingress=internal webtrust=no kv
   for kv in "$@"; do
     case "${kv%%=*}" in
       env) env="${kv#*=}" ;; devlogin) devlogin="${kv#*=}" ;; active) active="${kv#*=}" ;; ready) ready="${kv#*=}" ;;
       auth) auth="${kv#*=}" ;; image) image="${kv#*=}" ;; api) api="${kv#*=}" ;; web) web="${kv#*=}" ;; mark) mark="${kv#*=}" ;;
+      apiingress) apiingress="${kv#*=}" ;; webtrust) webtrust="${kv#*=}" ;;
     esac
   done
   rm -rf "$dir"; mkdir -p "$dir"
@@ -58,8 +60,13 @@ write_azure() {
   : > "$dir/names.txt"
   if [ "$api" = "yes" ]; then
     printf 'tether-api\n' >> "$dir/names.txt"
-    jq -n --arg id "$sub/tether-api" --arg ready "$ready_name" \
-      '{id:$id, properties:{latestRevisionName:"tether-api--r2", latestReadyRevisionName:$ready, template:{scale:{minReplicas:1}}}}' > "$dir/app-tether-api.json"
+    local api_ingress='{"external":false,"targetPort":8080}'
+    case "$apiingress" in external) api_ingress='{"external":true,"targetPort":8080}' ;; none) api_ingress='null' ;; text) api_ingress='{"external":"false"}' ;;
+      portmap) api_ingress='{"external":false,"targetPort":8080,"additionalPortMappings":[{"external":false,"targetPort":9000},{"external":true,"targetPort":9001}]}' ;;
+      portmap-internal) api_ingress='{"external":false,"targetPort":8080,"additionalPortMappings":[{"external":false,"targetPort":9000}]}' ;; esac
+    jq -n --arg id "$sub/tether-api" --arg ready "$ready_name" --argjson ingress "$api_ingress" \
+      '{id:$id, properties:{latestRevisionName:"tether-api--r2", latestReadyRevisionName:$ready, configuration:{ingress:$ingress},
+        template:{scale:{minReplicas:1}, containers:[{name:"api", env:[{name:"ASPNETCORE_ENVIRONMENT", value:"Production"}, {name:"Security__TrustedProxyNetworks__0", value:"10.0.0.0/8"}]}]}}}' > "$dir/app-tether-api.json"
     jq -n --arg env "$env" --arg image "$image" --argjson extra "$extra_env" --argjson two "$([ "$active" = "2" ] && echo true || echo false)" '
       def rev($name; $active): {name:$name, properties:{active:$active, provisioningState:"Provisioned", healthState:"Healthy", runningState:"Running", replicas:1,
         template:{containers:[{name:"api", image:$image, env:([{name:"ASPNETCORE_ENVIRONMENT", value:$env}, {name:"ConnectionStrings__Default", secretRef:"db-connection"}] + $extra)}]}}};
@@ -69,10 +76,14 @@ write_azure() {
     printf 'tether-web\n' >> "$dir/names.txt"
     local ingress='{"external":true,"targetPort":3000}'
     case "$web" in internal) ingress='{"external":false,"targetPort":3000}' ;; no-ingress) ingress='null' ;; esac
-    jq -n --arg id "$sub/tether-web" --argjson ingress "$ingress" \
+    local web_env='[]'
+    case "$webtrust" in yes) web_env='[{"name":"security__trustedproxies__0","value":"10.0.0.5"}]' ;; switch) web_env='[{"name":"ASPNETCORE_FORWARDEDHEADERS_ENABLED","value":"true"}]' ;; esac
+    local web_template='{"scale":{"minReplicas":0},"containers":[{"name":"web","env":'"$web_env"'}]}'
+    [ "$webtrust" != "unreadable" ] || web_template='{"scale":{"minReplicas":0}}'
+    jq -n --arg id "$sub/tether-web" --argjson ingress "$ingress" --argjson template "$web_template" \
       '{id:$id, properties:{latestRevisionName:"tether-web--r1", latestReadyRevisionName:"tether-web--r1", configuration:{ingress:$ingress},
         environmentId:"/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.App/managedEnvironments/env",
-        template:{scale:{minReplicas:0}}}}' > "$dir/app-tether-web.json"
+        template:$template}}' > "$dir/app-tether-web.json"
     jq -n --arg image "$WEB_IMAGE" '{value:[{name:"tether-web--r1", properties:{active:true, provisioningState:"Provisioned", healthState:"Healthy", runningState:"Running", replicas:0,
         template:{containers:[{name:"web", image:$image, env:[]}]}}}]}' > "$dir/revisions-tether-web.json"
   fi
@@ -259,6 +270,92 @@ printf '%s\n' "env: [" "  { name: 'ASPNETCORE_ENVIRONMENT', value: 'Development'
 printf '%s\n' "var e = googleOn ? 'Production' : 'Development'" "env: [" "  { name: 'ASPNETCORE_ENVIRONMENT', value: e }" "]" > "$tmp/branch.bicep"
 printf '%s\n' "env: [" "  $env_line" "  $env_line" "]" > "$tmp/twice.bicep"
 : > "$tmp/empty.bicep"
+# GLS-01 (review F3): forwarded-header trust only in a container app whose ingress is literally internal, and nothing that may be public
+# can be given a setting the guard cannot read. app <name> <ingress lines> <container lines> prints one container-app block.
+app() {
+  printf '%s\n' "resource $1 'Microsoft.App/containerApps@2025-01-01' = {" "  name: '$1'" "  properties: {" "    configuration: {" "$2" "    }" \
+    "    template: {" "      containers: [" "        {" "$3" "        }" "      ]" "    }" "  }" "}"
+}
+ing() { local line; printf '      ingress: {\n'; for line in "$@"; do printf '        %s\n' "$line"; done; printf '      }'; }
+trust_line="{ name: 'Security__TrustedProxyNetworks__0', value: '10.0.0.0/8' }"
+envs() { local line; printf '          env: [\n'; for line in "$@"; do printf '            %s\n' "$line"; done; printf '          ]'; }
+internal="$(ing 'external: false' 'targetPort: 8080')"
+api_trusting="$(envs "$env_line" "$trust_line")"
+web_plain="$(envs "{ name: 'PORT', value: '3000' }")"
+public_web() { app web "$(ing 'external: true')" "${1:-$web_plain}"; }
+app api "$(ing 'external: false // internal only' 'targetPort: 8080')" "$api_trusting" > "$tmp/trust-internal.bicep"
+{ app api "$internal" "$api_trusting"; public_web; } > "$tmp/trust-web-public.bicep"
+app api "$(ing 'external: true')" "$api_trusting" > "$tmp/trust-external.bicep"
+app api "$(ing 'external: apiExternal')" "$api_trusting" > "$tmp/trust-ext-param.bicep"
+app api "$(ing "transport: 'auto'")" "$api_trusting" > "$tmp/trust-no-ext.bicep"
+app api "$(ing 'external: false' 'external: true')" "$api_trusting" > "$tmp/trust-two-ext.bicep"
+app api "$(ing 'external: true')" "$(envs "$env_line" "{ name: 'SECURITY__TRUSTEDPROXIES__0', value: '10.0.0.5' }")" > "$tmp/trust-upper.bicep"
+app api "$(ing 'external: true')" "$(envs "$env_line" "{ name: 'Security:TrustedProxyNetworks:0', value: '10.0.0.0/8' }")" > "$tmp/trust-colon.bicep"
+{ printf '%s\n' "var trustEnv = [" "  $trust_line" "]"; app api "$internal" "$(envs "$env_line")"; } > "$tmp/trust-variable.bicep"
+app api "$(ing 'external: true')" "$(envs "$env_line" "// $trust_line in a comment")" > "$tmp/trust-comment.bicep"
+# The reviewer's bypasses (2026-11-28), each a template the earlier guard passed.
+app api "      ingress: makePublic ? publicIngress : {
+        external: false
+      }" "$api_trusting" > "$tmp/f3-conditional.bicep"
+app api "      ingress: union({
+        external: false
+      }, ingressOverride)" "$api_trusting" > "$tmp/f3-union.bicep"
+app api "$(ing 'external: false' 'additionalPortMappings: [ { external: true, targetPort: 8080, exposedPort: 8080 } ]')" "$api_trusting" > "$tmp/f3-portmap.bicep"
+app api "$(ing 'external: false' 'additionalPortMappings: []')" "$api_trusting" > "$tmp/f3-portmap-empty.bicep"
+{ app api "$internal" "$api_trusting"; app web2 "$(ing 'external: true')" "          env: api.properties.template.containers[0].env"; } > "$tmp/f3-second-app.bicep"
+app api "$(ing 'external: true')" "          env: concat(apiExtraEnv, [
+            $env_line
+          ])" > "$tmp/f3-param-env.bicep"
+app api "$(ing 'external: true')" "$(envs "$env_line" "{ name: 'Security__\${'TrustedProxyNetworks'}__0', value: '10.0.0.0/8' }")" > "$tmp/f3-interpolated.bicep"
+mkdir -p "$tmp/mod-missing" "$tmp/mod-app/modules" "$tmp/mod-ok/modules"
+for d in mod-missing mod-app mod-ok; do
+  { app api "$internal" "$api_trusting"; printf '%s\n' "module pub 'modules/extra.bicep' = {" "  name: 'pub'" "}"; } > "$tmp/$d/main.bicep"
+done
+printf '%s\n' "resource pub 'Microsoft.App/containerApps@2025-01-01' = {" "  name: 'pub'" "}" > "$tmp/mod-app/modules/extra.bicep"
+printf '%s\n' "resource rule 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {" "  name: 'r'" "}" > "$tmp/mod-ok/modules/extra.bicep"
+{ app api "$internal" "$(envs "$env_line")"; printf '%s\n' "module reg 'br:example.azurecr.io/bicep/app:v1' = {" "  name: 'reg'" "}"; } > "$tmp/mod-registry.bicep"
+app api "$(ing "'external': true")" "$api_trusting" > "$tmp/f3-quoted-key.bicep"
+app api "      ingress: {
+        /* was:
+        external: false
+        */
+        targetPort: 8080, external: true
+      }" "$api_trusting" > "$tmp/f3-block-comment.bicep"
+app api "$(ing 'external: false ? false : true')" "$api_trusting" > "$tmp/f3-ternary.bicep"
+app api "      ingress: apiIngress" "$api_trusting" > "$tmp/f3-ingress-var.bicep"
+app api "$(ing 'external: true')" "$(envs "$env_line" "{ name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', value: 'true' }")" > "$tmp/f3-forwarding-switch.bicep"
+app api "$(ing 'external: false')" "$api_trusting" | sed 's/^        external: false$/\texternal:\tfalse/' > "$tmp/f3-tab.bicep"
+# More shapes the rules close.
+{ app api "$internal" "$api_trusting"; public_web "$(envs "{ name: webVarName, value: '1' }")"; } > "$tmp/f3-name-var.bicep"
+{ app api "$internal" "$api_trusting"; public_web "$(envs "...extraEnv")"; } > "$tmp/f3-spread.bicep"
+{ app api "$internal" "$api_trusting"; printf '%s\n' "resource nested 'Microsoft.Resources/deployments@2022-09-01' = {" "  name: 'n'" "  properties: { template: { resources: [ { type: 'Microsoft.App/containerApps' } ] } }" "}"; } > "$tmp/f3-nested.bicep"
+{ app api "$internal" "$(envs "$env_line")"; printf '%s\n' "resource old 'Microsoft.App/containerApps@2025-01-01' existing = {" "  name: 'old'" "  // $trust_line" "  tags: { note: 'TrustedProxyNetworks' }" "}"; } > "$tmp/f3-existing.bicep"
+stamp_def="var stampEnv = empty(deploymentStamp) ? [] : [{ name: 'TETHER_DEPLOY_STAMP', value: deploymentStamp }]"
+{ printf '%s\n' "param deploymentStamp string = ''" "$stamp_def"; app api "$internal" "$api_trusting"; public_web "          env: stampEnv"; } > "$tmp/f3-stamp-ok.bicep"
+{ printf '%s\n' "param deploymentStamp string = ''" "var stampEnv = concat(extraEnv, [])"; app api "$internal" "$api_trusting"; public_web "          env: stampEnv"; } > "$tmp/f3-stamp-changed.bicep"
+{ app api "$internal" "$api_trusting"; public_web "          env: []"; } > "$tmp/f3-empty-env.bicep"
+app api "$internal" "$api_trusting" | sed 's/^  properties: {$/  properties: union({/' > "$tmp/f3-properties-union.bicep"
+# Second pass (review R3) and QA D1: shapes the line reader cannot follow.
+app api "$(ing 'external: true')" "$(envs "$env_line" "{ name: 'Security__\\u{54}rustedProxyNetworks__0', value: '10.0.0.0/8' }")" > "$tmp/d1-unicode-escape.bicep"
+app api "$(ing 'external: true')" "$(envs "$env_line" "{ name: 'ASPNETCORE_\\u{46}ORWARDEDHEADERS_ENABLED', value: 'true' }")" > "$tmp/d1-unicode-switch.bicep"
+{ printf '%s\n' "@description('the Lead\\'s note')" "param note string = ''"; app api "$internal" "$api_trusting"; } > "$tmp/d1-escaped-quote.bicep"
+app api "$internal" "$(envs "$env_line" "$trust_line" "{ name: 'X', value: 'a\\nb' }")" > "$tmp/d1-newline-escape.bicep"
+mkdir -p "$tmp/mod-indented/modules" "$tmp/mod-backslash/modules"
+{ app api "$internal" "$api_trusting"; printf '%s\n' "  module pub 'modules/extra.bicep' = {" "    name: 'pub'" "  }"; } > "$tmp/mod-indented/main.bicep"
+printf '%s\n' "resource pub 'Microsoft.App/containerApps@2025-01-01' = {" "  name: 'pub'" "}" > "$tmp/mod-indented/modules/extra.bicep"
+{ app api "$internal" "$api_trusting"; printf '%s\n' "$(printf '\t')module pub 'modules/extra.bicep' = {" "  name: 'pub'" "}"; } > "$tmp/r3-tab-module.bicep"
+{ app api "$internal" "$api_trusting"; printf '%s\n' "module pub 'modules/extra.bicep' = {" "  name: 'pub'" "}"; } > "$tmp/mod-backslash/main.bicep"
+printf '%s\n' "var n = 'a\\u{41}'" > "$tmp/mod-backslash/modules/extra.bicep"
+{ printf '%s\n' "param extraSetting object"; app api "$internal" "$api_trusting"; public_web "$(envs "{ name: 'A', value: 'b' }" "extraSetting")"; } > "$tmp/r3-element-param.bicep"
+{ app api "$internal" "$api_trusting"; printf '%s\n' "resource nested 'Microsoft.Resources/deployments@2022-09-01' = {" "  name: 'nested'" "  properties: {" "    templateLink: { uri: 'https://example.invalid/x.json' }" "  }" "}"; } > "$tmp/r3-templatelink.bicep"
+{ printf '%s\n' "import { trustItem } from 'shared.bicep'"; app api "$internal" "$api_trusting"; } > "$tmp/r3-import.bicep"
+{ printf '%s\n' "  import { trustItem } from 'shared.bicep'"; app api "$internal" "$api_trusting"; } > "$tmp/r3-import-indented.bicep"
+{ printf '%s\n' "var webContainer = { name: 'c', env: [] }"; app api "$internal" "$api_trusting"; printf '%s\n' "resource web 'Microsoft.App/containerApps@2025-01-01' = {" "  name: 'web'" "  properties: {" "    configuration: {" "$(ing 'external: true')" "    }" "    template: {" "      containers: [" "        webContainer" "      ]" "    }" "  }" "}"; } > "$tmp/r3-container-var.bicep"
+{ printf '%s\n' "param extraEnv array = []"; app api "$internal" "$api_trusting"; public_web "          'env': extraEnv"; } > "$tmp/r3-quoted-env-key.bicep"
+{ app api "$internal" "$api_trusting"; public_web "$(envs "loadJsonContent('trust.json')")"; } > "$tmp/r3-loadjson.bicep"
+{ printf '%s\n' "var t = loadTextContent('trust.txt')"; app api "$internal" "$(envs "$env_line")"; } > "$tmp/r3-loadtext.bicep"
+{ app api "$internal" "$api_trusting"; printf '%s\n' "resource flip 'Microsoft.Resources/deploymentScripts@2023-08-01' = {" "  name: 'flip'" "}"; } > "$tmp/r3-deployscript.bicep"
+{ app api "$internal" "$api_trusting"; public_web "$(envs "{ name: 'NOTE', value: '''" "external: false" "''' }")"; } > "$tmp/r3-multiline.bicep"
 
 echo "== release-guard.sh (the template itself must be free of dev login) =="
 guard_case "this repository's infra/main.bicep passes"                   0 "runs the API as Production" "$scripts/../main.bicep"
@@ -270,6 +367,64 @@ guard_case "an environment chosen by a condition fails"                  1 "does
 guard_case "the environment set twice fails"                             1 "does not set ASPNETCORE_ENVIRONMENT to the literal 'Production'" "$tmp/twice.bicep"
 guard_case "an empty or unreadable template fails"                       1 "could not be read" "$tmp/empty.bicep"
 guard_case "a missing file fails"                                        1 "could not be read" "$tmp/no-such-file.bicep"
+echo "== release-guard.sh (GLS-01: forwarded headers are trusted only behind a literally internal ingress) =="
+not_internal="whose ingress is not literally internal"
+public_open="that is not literally internal takes its properties"
+guard_case "this repository's infra/main.bicep trusts the hop only for an internal app" 0 "literally internal ingress (1 of 2 container apps; 1 modules checked)" "$scripts/../main.bicep"
+guard_case "a template that trusts no proxy passes"                      0 "no container app trusts forwarded headers" "$tmp/good.bicep"
+guard_case "trust in an app with external: false and a trailing comment passes" 0 "literally internal ingress (1 of 1" "$tmp/trust-internal.bicep"
+guard_case "a public web app with a literal env that trusts nothing passes" 0 "literally internal ingress (1 of 2" "$tmp/trust-web-public.bicep"
+guard_case "trust in an app with external: true fails"                   1 "$not_internal" "$tmp/trust-external.bicep"
+guard_case "trust in an app whose ingress comes from a parameter fails"  1 "$not_internal" "$tmp/trust-ext-param.bicep"
+guard_case "trust in an app with no external line fails"                 1 "$not_internal" "$tmp/trust-no-ext.bicep"
+guard_case "trust in an app with two external lines fails"               1 "$not_internal" "$tmp/trust-two-ext.bicep"
+guard_case "trusted proxies in another letter case are seen"             1 "$not_internal" "$tmp/trust-upper.bicep"
+guard_case "trusted networks spelled with colons are seen"               1 "$not_internal" "$tmp/trust-colon.bicep"
+guard_case "trust set in a variable outside the app fails"               1 "outside a container app's own block" "$tmp/trust-variable.bicep"
+guard_case "a trust setting in a whole-line comment does not count"      0 "no container app trusts forwarded headers" "$tmp/trust-comment.bicep"
+guard_case "F3: a conditional ingress with a literal external: false below fails" 1 "$not_internal" "$tmp/f3-conditional.bicep"
+guard_case "F3: ingress: union({ external: false }, override) fails"     1 "$not_internal" "$tmp/f3-union.bicep"
+guard_case "F3: external: false plus a public additionalPortMappings entry on one line fails" 1 "$not_internal" "$tmp/f3-portmap.bicep"
+guard_case "F3: any additionalPortMappings in a trusting app fails"      1 "$not_internal" "$tmp/f3-portmap-empty.bicep"
+guard_case "F3: a second public app copying the API's env fails"         1 "$public_open" "$tmp/f3-second-app.bicep"
+guard_case "F3: env merged in from a parameter array fails"              1 "$public_open" "$tmp/f3-param-env.bicep"
+guard_case "F3: an interpolated trust setting name fails"                1 "builds a trusted-proxy setting name" "$tmp/f3-interpolated.bicep"
+guard_case "F3: a module file that is not there fails"                   1 "could not be read next to the template" "$tmp/mod-missing/main.bicep"
+guard_case "F3: a module that declares a container app fails"            1 "the module modules/extra.bicep names a container app" "$tmp/mod-app/main.bicep"
+guard_case "F3: a module from a registry fails"                          1 "not a plain relative file path" "$tmp/mod-registry.bicep"
+guard_case "a module with no container app passes"                       0 "1 modules checked" "$tmp/mod-ok/main.bicep"
+guard_case "F3: a quoted 'external': true fails"                         1 "$not_internal" "$tmp/f3-quoted-key.bicep"
+guard_case "F3: a block comment fails"                                   1 "has a block comment" "$tmp/f3-block-comment.bicep"
+guard_case "F3: external: false ? false : true fails"                    1 "$not_internal" "$tmp/f3-ternary.bicep"
+guard_case "F3: ingress from a variable fails"                           1 "$not_internal" "$tmp/f3-ingress-var.bicep"
+guard_case "F3: ASPNETCORE_FORWARDEDHEADERS_ENABLED fails"               1 "names ASPNETCORE_FORWARDEDHEADERS_ENABLED" "$tmp/f3-forwarding-switch.bicep"
+guard_case "F3: tabs around external: false do not count as the literal"  1 "$not_internal" "$tmp/f3-tab.bicep"
+guard_case "an env name from a variable fails"                           1 "name: that is not a plain quoted literal" "$tmp/f3-name-var.bicep"
+guard_case "a spread into a public app's env fails"                      1 "$public_open" "$tmp/f3-spread.bicep"
+guard_case "a container app inside a nested deployment fails"            1 "nested deployment or a deployment script" "$tmp/f3-nested.bicep"
+guard_case "a trust mention in an existing app's block fails"            1 "outside a container app's own block" "$tmp/f3-existing.bicep"
+guard_case "env: stampEnv with today's definition passes"               0 "literally internal ingress (1 of 2" "$tmp/f3-stamp-ok.bicep"
+guard_case "env: stampEnv with another definition fails"                 1 "stampEnv or deploymentStamp is not defined exactly" "$tmp/f3-stamp-changed.bicep"
+guard_case "an empty literal env on a public app passes"                 0 "literally internal ingress (1 of 2" "$tmp/f3-empty-env.bicep"
+guard_case "properties: union(...) in a trusting app fails"              1 "$not_internal" "$tmp/f3-properties-union.bicep"
+backslash="has a backslash other than the escaped quote"
+guard_case "D1: a \\u{} escape spelling a trusted-proxy name fails"      1 "$backslash" "$tmp/d1-unicode-escape.bicep"
+guard_case "D1: a \\u{} escape spelling the forwarding switch fails"     1 "$backslash" "$tmp/d1-unicode-switch.bicep"
+guard_case "D1: another escape (\\n) fails"                              1 "$backslash" "$tmp/d1-newline-escape.bicep"
+guard_case "D1: the escaped quote \\' in a description passes"           0 "literally internal ingress (1 of 1" "$tmp/d1-escaped-quote.bicep"
+guard_case "D1: a backslash in a module fails"                           1 "the module modules/extra.bicep has a backslash" "$tmp/mod-backslash/main.bicep"
+guard_case "R3: an indented module fails"                                1 "indented module declaration" "$tmp/mod-indented/main.bicep"
+guard_case "R3: a module after a tab fails"                              1 "indented module declaration" "$tmp/r3-tab-module.bicep"
+guard_case "R3: a parameter used as an env element in a public app fails" 1 "$public_open" "$tmp/r3-element-param.bicep"
+guard_case "R3: a nested deployment with a templateLink fails"           1 "nested deployment or a deployment script" "$tmp/r3-templatelink.bicep"
+guard_case "R3: import fails"                                            1 "imports from another file" "$tmp/r3-import.bicep"
+guard_case "R3: an indented import fails"                                1 "imports from another file" "$tmp/r3-import-indented.bicep"
+guard_case "R3: a container from a variable in a public app fails"       1 "$public_open" "$tmp/r3-container-var.bicep"
+guard_case "R3: a quoted 'env': key in a public app fails"               1 "$public_open" "$tmp/r3-quoted-env-key.bicep"
+guard_case "R3: loadJsonContent fails"                                   1 "loads content from a file" "$tmp/r3-loadjson.bicep"
+guard_case "R3: loadTextContent fails"                                   1 "loads content from a file" "$tmp/r3-loadtext.bicep"
+guard_case "R3: a deployment script fails"                               1 "nested deployment or a deployment script" "$tmp/r3-deployscript.bicep"
+guard_case "R3: a multi-line string inside an app fails"                 1 "multi-line string" "$tmp/r3-multiline.bicep"
 
 echo "== api-signin-mode.sh =="
 mode_case "Production, no dev-login variable, one ready revision -> google"   google mode tether-api
@@ -284,6 +439,20 @@ mode_case "Azure cannot be read -> other"                                     ot
 mode_case "image of the live revision"                                        "$API_IMAGE" image tether-api
 mode_case "image is empty while two revisions are active"                     ""     image tether-api active=2
 mode_case "image is empty when the app does not exist"                        ""     image tether-api api=no
+mode_case "GLS-01 ingress: external is false -> internal"                     internal ingress tether-api
+mode_case "GLS-01 ingress: external is true -> external"                      external ingress tether-api apiingress=external
+mode_case "GLS-01 ingress: no ingress at all -> none"                         none     ingress tether-api apiingress=none
+mode_case "GLS-01 ingress: an external additional port mapping -> external" external ingress tether-api apiingress=portmap
+mode_case "GLS-01 ingress: internal additional port mappings only -> internal" internal ingress tether-api apiingress=portmap-internal
+mode_case "GLS-01 ingress: external as the string \"false\" -> unknown"       unknown  ingress tether-api apiingress=text
+mode_case "GLS-01 ingress: the app does not exist -> unknown"                 unknown  ingress tether-api api=no
+mode_case "GLS-01 ingress: Azure cannot be read -> unknown"                   unknown  ingress tether-api -- down
+mode_case "GLS-01 trust: the API's own trusted networks -> yes"               yes      trust tether-api
+mode_case "GLS-01 trust: the web app has none -> no"                          no       trust tether-web
+mode_case "GLS-01 trust: trusted proxies in lower case on the web app -> yes" yes      trust tether-web webtrust=yes
+mode_case "GLS-01 trust: the ASP.NET forwarding switch -> yes"                yes      trust tether-web webtrust=switch
+mode_case "GLS-01 trust: no readable container list -> unknown"               unknown  trust tether-web webtrust=unreadable
+mode_case "GLS-01 trust: Azure cannot be read -> unknown"                     unknown  trust tether-web -- down
 
 echo "== smoke.sh: invited (google), the six outside probes =="
 smoke_case "all six probes pass"                                 ok                     google true 0 yes no
@@ -340,6 +509,13 @@ smoke_case "probes pass but the live image is another one -> not verified" ok go
 smoke_case "probes pass but Entra is still reported ON -> not verified"    ok google true 1 no no auth=on
 smoke_case "no built-in authentication settings at all (404) counts as off" ok google true 0 yes no auth=missing
 smoke_case "the settings cannot be read (not a 404) -> unknown, not verified" ok google true 1 no no auth=off mark=auth-unreadable
+smoke_case "GLS-01: probes pass but the live API ingress is external -> not verified" ok google true 1 no no apiingress=external
+smoke_case "GLS-01: probes pass but an API additional port is external -> not verified" ok google true 1 no no apiingress=portmap
+smoke_case "GLS-01: probes pass but the API ingress cannot be read as a boolean -> not verified" ok google true 1 no no apiingress=text
+smoke_case "GLS-01: probes pass but the web app has a trusted-proxy setting -> not verified" ok google true 1 no no webtrust=yes
+smoke_case "GLS-01: probes pass but the web app's settings cannot be read -> not verified" ok google true 1 no no webtrust=unreadable
+smoke_case "GLS-01: team, API ingress external -> not verified"     gate-entra-302 entra true 1 no no auth=on apiingress=external
+smoke_case "GLS-01 F4 probe 3: the API's health reached through the web proxy -> fails" health-reachable google true 1 no no
 smoke_case "invited asked for but the web app is not public -> not verified" gate-404 google false 1 no no
 smoke_case "team asked for but the web app is not public -> not verified"    gate-404 entra false 1 no no auth=on
 
@@ -364,6 +540,7 @@ echo "== smoke.sh: local rehearsal mode =="
 smoke_case "rehearsal passes the six probes and writes NO output"   ok           google true 0 no no -- SMOKE_LOCAL_REHEARSAL=1
 smoke_case "rehearsal reports a breach but writes NO output"        devlogin-204 google true 2 no no -- SMOKE_LOCAL_REHEARSAL=1
 smoke_case "rehearsal refuses any gate but google"                  gate-404     closed false 1 no no -- SMOKE_LOCAL_REHEARSAL=1
+smoke_case "rehearsal: the API's health reached through the proxy -> fails" health-reachable google true 1 no no -- SMOKE_LOCAL_REHEARSAL=1
 
 echo ""
 echo "smoke cases: $pass passed, $fail failed"

@@ -11,7 +11,9 @@
 #      whether closing the site counts as done.
 #   2. Sign-in mode, read from Azure (team and invited): the live API runs as Production with no dev-login variable
 #      (infra/scripts/api-signin-mode.sh), its image is the one this run was asked to deploy, and built-in (Entra)
-#      authentication on the web app is ON for team and OFF for invited.
+#      authentication on the web app is ON for team and OFF for invited. GLS-01: the live API's ingress is internal
+#      (external false, and no additional port mapping external) and the live web app has no trusted-proxy or forwarding environment variable; otherwise the gate is
+#      not verified and the workflow's fail-closed step makes the web app internal.
 #   3. The gate, tested from OUTSIDE (the GitHub runner is not a signed-in person and is on no allowlist):
 #        closed             GET /signin must not answer 2xx
 #        any mode with +ip  GET /signin answers 403 (the runner is not on the allowlist)
@@ -24,6 +26,7 @@
 #             a 401 with no problem code at all is not the API's answer: "try again"
 #          2  GET  /api/v1/auth/methods                                     200 {"google":true,"devLogin":false}   breach: devLogin true
 #          3  GET  /api/v1/me ; POST /hubs/lecture/negotiate                401 both   breach: 2xx
+#             then GET /api/%2e%2e/health/live and /api/../health/live (sent as written)  not 2xx   failed: 2xx (GLS-01 F4)
 #          4  POST /api/v1/auth/google/signin/start {"landing":"home"}      200, Google's authorize URL with the expected
 #             redirect_uri, response_type=code, S256, scope "openid email profile"; binder cookie __Host-cc.signin with
 #             Secure, HttpOnly, SameSite=Lax, Path=/, Max-Age=600, no Domain                 breach: any other URL host
@@ -166,6 +169,22 @@ if [ "$rehearsal" != "1" ] && [ "$GATE" != "closed" ]; then
     mode_failed=1
     echo "::error::The live API image is not the one this run was asked to deploy. The gate is NOT verified."
   fi
+  # GLS-01: the API trusts the last X-Forwarded-For entry from a private peer, which is safe only while nothing outside the environment can
+  # reach it. Read from the live apps, so a portal edit or a parameter the template guard cannot see is caught here.
+  api_ingress="$(bash "$script_dir/api-signin-mode.sh" "$RESOURCE_GROUP" "$API_APP_NAME" ingress)"
+  if [ "$api_ingress" = "internal" ]; then
+    echo "PASS  API: its live ingress is internal (external false, no external additional port)"
+  else
+    mode_failed=1
+    echo "::error::The live API's ingress is not internal (api-signin-mode.sh says '$api_ingress'). It trusts forwarded headers, so with public ingress a client could choose its own address. Make the API ingress internal. The gate is NOT verified."
+  fi
+  web_trust="$(bash "$script_dir/api-signin-mode.sh" "$RESOURCE_GROUP" "$WEB_APP_NAME" trust)"
+  if [ "$web_trust" = "no" ]; then
+    echo "PASS  web: no trusted-proxy or forwarding setting on the public app"
+  else
+    mode_failed=1
+    echo "::error::Azure does not confirm that the web app has no trusted-proxy or forwarding setting (api-signin-mode.sh says '$web_trust'). The gate is NOT verified."
+  fi
   if [[ "$GATE" == entra* ]]; then
     : "${TETHER_EASYAUTH_CLIENT_ID:?}"
     if [ "$(bash "$script_dir/web-auth-active.sh" "$RESOURCE_GROUP" "$WEB_APP_NAME" "$TETHER_EASYAUTH_CLIENT_ID")" = "true" ]; then
@@ -199,7 +218,8 @@ code=000
 # request METHOD PATH [JSON-BODY] [COOKIE]. Sets $code; leaves the response in $work/headers and $work/body.
 request() {
   local method="$1" path="$2" body="${3-}" cookie="${4-}"
-  local args=(--silent --max-time 20 --request "$method" --dump-header "$work/headers" --output "$work/body" --write-out '%{http_code}')
+  # --path-as-is: dot segments are sent as written (probe 3's health check needs that; no other probe path has any).
+  local args=(--silent --path-as-is --max-time 20 --request "$method" --dump-header "$work/headers" --output "$work/body" --write-out '%{http_code}')
   case "$method" in
     GET|HEAD) ;;
     *) args+=(--header "Origin: ${origin}")
@@ -331,7 +351,14 @@ probe_anonymous_refused() {
   request POST '/hubs/lecture/negotiate?negotiateVersion=1'
   if is_2xx; then detail="POST /hubs/lecture/negotiate answered HTTP $code to an anonymous request"; return 2; fi
   if [ "$code" != "401" ]; then detail="POST /hubs/lecture/negotiate answered HTTP $code, expected 401"; return 1; fi
-  detail="HTTP 401 for both"; return 0
+  # GLS-01 review F4: the web proxy forwards /api/*, and dot segments in that path reached the API's /health. Whatever the answer is, it
+  # must not be a 2xx (the API answers 404 to health requests from outside).
+  local health_path
+  for health_path in '/api/%2e%2e/health/live' '/api/../health/live'; do
+    request GET "$health_path"
+    if is_2xx; then detail="a dot-segment path through the web proxy reached the API's health endpoint (HTTP $code)"; return 3; fi
+  done
+  detail="HTTP 401 for both; the API's health endpoint is not reachable through the web proxy"; return 0
 }
 
 probe_signin_start() {

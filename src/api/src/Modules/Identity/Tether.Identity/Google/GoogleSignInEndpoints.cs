@@ -72,7 +72,9 @@ internal static partial class GoogleSignInEndpoints
     private static async Task<IResult> Start(HttpContext ctx, IdentityDbContext db, TimeProvider clock, DerivedKeys keys,
         IdentityOptions opts, SignInLimiter limiter, CancellationToken ct)
     {
-        if (!limiter.TryStart(BinderKey(ctx, opts))) return RateLimited(ctx);
+        // GLS-01: per client first (the address after the one trusted forwarded-header hop), then the global and per-binder buckets.
+        var clientKey = limiter.StartClientKey(ctx.Connection.RemoteIpAddress, ctx.Request.Headers.ContainsKey("X-Forwarded-For"));
+        if (!limiter.TryStart(clientKey, BinderKey(ctx, opts))) return RateLimited(ctx);
 
         if (!IsJson(ctx.Request.ContentType)) return Problems.ForStatus(415);
         var body = await ReadBodyAsync(ctx, ct);

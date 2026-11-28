@@ -5,7 +5,8 @@ Implements PO-20cg step 1 and S1/S4 in `docs/product/go-live-stories.md`. No gat
 **Status (2026-11-28):** built, deployed and verified on the hosted site (`docs/PROGRESS.md` iteration 14).
 - Run A (2026-11-27, run 46083406628) made the API Production behind the Microsoft gate, and the PO signed in with Google end to end.
 - Runs B, R and B' (2026-11-28) took the gate off, rehearsed the rollback (about 6 minutes) and took the gate off for good.
-- The R6 forwarded-header measurement is done, and the Lead ruled on GLS-01 (LD-2026-11-28). That fix is not built yet.
+- The R6 forwarded-header measurement is done, and the Lead ruled on GLS-01 (LD-2026-11-28). The fix is built and tested locally
+  (see "Limits" below), not yet deployed.
 
 The [V] and [A] marks below are as written at design time; the progress log records what the runs have since checked.
 **[V]** = checked in the repository, **[A]** = assumed and must be proven by a test or by Run A.
@@ -145,11 +146,29 @@ Values are masked, and the invite list is reported by count.
 - Log the counts only; `allow` mode logs a warning.
 
 **Limits (R6, defaults in code):**
-- Start: a global bucket of 300/min, plus 10/min per binder hash when a binder cookie is present.
+- Start: 20/min per client address first (`AuthStartPerClientPermitPerMinute`, added for GLS-01), then a global bucket of 300/min, then
+  10/min per binder hash when a binder cookie is present. A client refused by its own budget spends nothing of the global one. An internal
+  client address shares one bucket of that size when trusted proxies are configured, and gets the global budget only when none are.
 - Callback whose state row is live and whose binder matches: 300/min global plus 10/min per binder. Every other callback (bad or unknown state, missing or mismatched binder): a separate 30/min invalid bucket (`AuthCallbackInvalidPermitPerMinute`), so forged callbacks cannot starve real returns (review fix O1).
 - Live state rows capped at 3,000.
-- Forwarded headers stay untrusted. Run A adds a one-off, content-free log of the `X-Forwarded-For` entry count and whether each entry is
-  private or public (shape only, never a value). The Lead rules on trust before anyone but the PO is invited.
+- Forwarded headers: as designed, they stayed untrusted until measured. Run A added a content-free log of the `X-Forwarded-For` entry count
+  and whether each entry is private or public (shape only, never a value).
+- **Measured and ruled (2026-11-28, LD-2026-11-28; built for GLS-01, revised after the security review, not yet deployed):** Azure's public
+  ingress appends the real client address as the last entry and keeps what the client sent to its left, and the API's peer is private.
+  The API now trusts exactly one hop and one header: the last X-Forwarded-For entry (ForwardLimit 1, pinned by a test that fails with 2),
+  only from a peer in 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or 100.64.0.0/10 (`Security:TrustedProxyNetworks` in `infra/main.bicep`).
+  X-Forwarded-Proto is not trusted, and the API refuses to start with `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`.
+- Starts whose address is still internal (the chain changed: no header, an unparsable or private last entry) share ONE bucket of the
+  per-client size and the API logs a warning, so GLS-01 cannot come back silently. With no trusted proxies (local stacks) they get the
+  global budget only.
+- `/health/*` answers 404 when the request carries X-Forwarded-For or X-Original-For, whatever its address (review F4, then R1: an address
+  test could refuse probes from an unmeasured source). The web proxy reached it through dot segments; everything from outside carries
+  X-Forwarded-For. The first allowed health request after start logs its address range (shape only), to measure the probe source.
+- What checks the "internal ingress only" condition, and no more: before a deploy and in CI, `infra/scripts/release-guard.sh` reads the
+  template's text (and its modules) by the rules in its header; after a deploy, `infra/scripts/smoke.sh` reads the live API app and fails
+  the run unless its ingress `external` and every additional port's `external` are false, and the live web app unless it has no trusted-proxy setting. Neither watches the apps
+  between deploys. The shape log names the peer's internal range and says whether the peer was trusted; that alone does not show that
+  two clients get two budgets (see GLS-01 in the findings register for the live checks).
 
 **Access modes (workflow input `access`, R2):**
 
@@ -173,7 +192,7 @@ fail closed (R11).
 |---|---|---|---|
 | 1 | `POST /api/v1/dev/login` with JSON `{"email":"smoke@example.invalid"}` | 404, or 401 with problem code `unauthenticated` and no `Set-Cookie` (the fallback policy answers 401 for every unmapped route, pinned by `Dev_login_endpoint_does_not_exist_in_production`; a mapped dev login is anonymous and never answers 401). Lead ruling 2026-11-27 | any 2xx or 400; a 401 with any other code or with a `Set-Cookie` |
 | 2 | `GET /api/v1/auth/methods` | 200, `{"google":true,"devLogin":false}` | `devLogin:true` |
-| 3 | `GET /api/v1/me`; `POST /hubs/lecture/negotiate` | 401 both | 2xx |
+| 3 | `GET /api/v1/me`; `POST /hubs/lecture/negotiate`; then `GET /api/%2e%2e/health/live` and `/api/../health/live`, sent as written (GLS-01 F4, added 2026-11-28) | 401 both; the health paths not 2xx | 2xx on the first two (a 2xx on a health path fails the check) |
 | 4 | `POST /api/v1/auth/google/signin/start` with `{"landing":"home"}` | 200; URL starts with `https://accounts.google.com/o/oauth2/v2/auth?`; `redirect_uri` equals the expected value (compared, never printed); `response_type=code`, `code_challenge_method=S256`, `scope=openid email profile`; `Set-Cookie: __Host-cc.signin` with Secure, HttpOnly, SameSite=Lax, Path=/, Max-Age=600 and no Domain | any other URL host |
 | 5 | `GET /api/v1/auth/google/callback?state=<43 random chars>&code=x`, with the binder from step 4 | 302, `Location` exactly `/signin?purpose=signin&outcome=state_invalid` (relative); the binder is expired | 2xx; an absolute `Location` is a failure |
 | 6 | `GET /signin` | 200 with `Strict-Transport-Security` | (only now is a 2xx correct) |

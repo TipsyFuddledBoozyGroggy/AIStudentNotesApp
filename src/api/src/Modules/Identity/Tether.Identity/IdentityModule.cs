@@ -128,8 +128,7 @@ public static class IdentityModule
 
     /// <summary>
     /// True for the two Google sign-in routes and GET /auth/methods. The host's limiter skips its general buckets for them: the Google routes have
-    /// their own global, per-binder and invalid-callback buckets (auth.v1 section 8), /auth/methods is a constant answer, and in Azure the per-IP
-    /// anonymous bucket would be one shared bucket for every visitor.
+    /// their own per-client (start), global, per-binder and invalid-callback buckets (auth.v1 section 8), and /auth/methods is a constant answer.
     /// </summary>
     public static bool IsGoogleSignInRoute(HttpContext ctx) =>
         ctx.GetEndpoint()?.Metadata.GetMetadata<GoogleSignInRouteMetadata>() is not null;

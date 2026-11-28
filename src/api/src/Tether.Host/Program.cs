@@ -61,19 +61,29 @@ builder.AddDocsModule(); // Demo Doc export (mock only); refuses to start with a
 var allowedOrigins = builder.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddSingleton(new OriginPolicy(allowedOrigins));
 
-// F-03: X-Forwarded-* is honoured ONLY from explicitly listed proxies. With none configured the middleware is not
-// added at all, so a client can never choose its own IP or scheme.
+// F-03: X-Forwarded-For is honoured ONLY from explicitly listed proxies. With none configured the middleware is not
+// added at all, so a client can never choose its own IP. The scheme is never taken from a header.
+// LD-2026-11-28 (GLS-01): in Azure, infra/main.bicep lists the private IPv4 ranges. Azure's public ingress APPENDS the real client address
+// as the last X-Forwarded-For entry and keeps whatever the client sent to its left (measured, ADR-022 R6), and the API has internal ingress
+// only, so its connecting peer is always inside the environment. ForwardLimit 1 below takes exactly that last entry and nothing to its left.
+// Safe only while the API has no public ingress. Two checks, each limited to what it reads: infra/scripts/release-guard.sh refuses, before a
+// deploy and in CI, a main.bicep whose text gives a trusting container app anything but a literal internal ingress (its header lists the
+// rules); after a deploy, infra/scripts/smoke.sh reads the live API app from Azure and fails the run unless its ingress `external` (and every additional port's) is false.
 var trustedProxies = builder.Configuration.GetSection("Security:TrustedProxies").Get<string[]>() ?? [];
 var trustedNetworks = builder.Configuration.GetSection("Security:TrustedProxyNetworks").Get<string[]>() ?? [];
 var (parsedProxies, parsedNetworks) = EdgeConfig.ParseTrustedProxies(trustedProxies, trustedNetworks); // M1R-N01: refuses 0.0.0.0/0 and friends
-var useForwardedHeaders = parsedProxies.Length + parsedNetworks.Length > 0;
+var trustedForwarders = new TrustedForwarders(parsedProxies, parsedNetworks);
+var useForwardedHeaders = !trustedForwarders.IsEmpty;
 EdgeConfig.EnsureAllowedHosts(builder.Configuration["AllowedHosts"], builder.Environment.IsDevelopment()); // M1R-N02
+EdgeConfig.EnsureNoFrameworkForwarding(builder.Configuration["FORWARDEDHEADERS_ENABLED"]); // GLS-01 review: the framework switch trusts every peer
 if (useForwardedHeaders)
 {
     builder.Services.Configure<ForwardedHeadersOptions>(o =>
     {
-        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-        o.ForwardLimit = 1; // the nearest trusted hop only
+        // X-Forwarded-For only (LD-2026-11-28 covers that header). X-Forwarded-Proto is not trusted: nothing needs the scheme (cookies are Secure
+        // and HSTS is sent outside Development whatever the scheme), so a client-chosen value can change nothing. Pinned by a test.
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+        o.ForwardLimit = 1; // the nearest trusted hop only: the last entry, nothing to its left (pinned by a test that fails with 2)
         o.KnownProxies.Clear();
         o.KnownIPNetworks.Clear(); // drops the implicit loopback trust
         foreach (var p in parsedProxies) o.KnownProxies.Add(p);
@@ -83,7 +93,11 @@ if (useForwardedHeaders)
 
 // F-03 / SEC-036. Budgets are per minute and configurable (RateLimiting:*).
 //  - authenticated callers: per user (ApiPermitPerMinute) plus a stricter bucket for unsafe methods (WritePermitPerMinute)
-//  - anonymous callers (incl. health probes): per client IP (AnonymousPermitPerMinute)
+//  - anonymous callers: per client IP (AnonymousPermitPerMinute). "Client IP" is the connecting peer, or the last X-Forwarded-For entry when
+//    the peer is a trusted proxy (see above); without trusted networks in Azure every caller is one address and shares one bucket.
+//  - health probes (/health/*): their own per-IP bucket of the same size, so a flood of anonymous traffic from the probe's address can never
+//    get the readiness or liveness probe answered 429. The web app's proxy CAN reach /health through dot segments (/api/%2e%2e/health/live,
+//    review finding F4), so HealthGate below answers 404 to any health request that carries a forwarded header.
 //  - "auth" policy on login: per client IP (AuthPermitPerMinute)
 var limits = builder.Configuration.GetSection("RateLimiting");
 var authPermits = limits.GetValue("AuthPermitPerMinute", 10);
@@ -116,16 +130,19 @@ static bool IsHubNegotiate(HttpContext ctx) =>
 // ConsentReversalMetadata (SessionEndpoints); they still need the session cookie and a matching Origin and are counted in the
 // separate per-user "rev:" bucket (ConsentReversalPermitPerMinute), so the exemption is wide but not unlimited (N-03).
 static bool IsConsentReversal(HttpContext ctx) => ctx.IsConsentReversal();
-// ADR-022 R6: the two Google sign-in routes have their own buckets (global, per binder, unbound callbacks) inside the Identity module. In Azure
-// every caller reaches the API from one address, so the per-IP anonymous bucket would be a single 60/min for every sign-in.
+// ADR-022 R6, GLS-01: the two Google sign-in routes have their own buckets inside the Identity module (SignInLimiter: per client and global for
+// starts, global and per binder for valid callbacks, one small bucket for every other callback), sized for sign-in rather than for page traffic.
 static bool IsGoogleSignIn(HttpContext ctx) => IdentityModule.IsGoogleSignInRoute(ctx);
+static bool IsHealthProbe(HttpContext ctx) => ctx.Request.Path.StartsWithSegments("/health");
 static string? UserKey(HttpContext ctx) =>
     ctx.User.Identity?.IsAuthenticated == true ? ctx.User.FindFirstValue(ClaimTypes.NameIdentifier) : null;
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = 429;
     o.GlobalLimiter = PartitionedRateLimiter.CreateChained(
-        PartitionedRateLimiter.Create<HttpContext, string>(ctx => IsGoogleSignIn(ctx) ? RateLimitPartition.GetNoLimiter("signin") : UserKey(ctx) is { } uid
+        PartitionedRateLimiter.Create<HttpContext, string>(ctx => IsHealthProbe(ctx)
+            ? RateLimitPartition.GetFixedWindowLimiter("h:" + ClientIpKey.For(ctx.Connection.RemoteIpAddress), _ => PerMinute(anonPermits))
+            : IsGoogleSignIn(ctx) ? RateLimitPartition.GetNoLimiter("signin") : UserKey(ctx) is { } uid
             ? (ctx.SeparateRateBucket() is { } sep
                 // API_CONTRACTS_P2 section 11 (R2-14): syllabus routes have their own per-user buckets, never the shared ones.
                 ? RateLimitPartition.GetFixedWindowLimiter("sx:" + sep.Bucket + ":" + uid, _ => PerMinute(sep.PermitsPerMinute))
@@ -148,8 +165,11 @@ builder.Services.AddRateLimiter(o =>
 });
 
 builder.Services.AddHealthChecks().AddCheck<PostgresReadyCheck>("postgres", tags: ["ready"]);
-// ADR-022 R6: the shape of the forwarded-header chain, for Run A (on by default outside Development; counts and classes only).
+// ADR-022 R6: the shape of the forwarded-header chain (on by default outside Development; counts, classes and range names only). Since
+// LD-2026-11-28 it also says whether the connecting peer was a trusted proxy, which is how a deploy shows the GLS-01 fix took effect.
 var forwardedChainLog = builder.Configuration.GetValue(ForwardedChainLog.EnabledKey, !builder.Environment.IsDevelopment());
+builder.Services.AddSingleton(trustedForwarders);
+builder.Services.AddSingleton<HealthGate>();
 if (forwardedChainLog) builder.Services.AddSingleton<ForwardedChainLog>();
 
 var app = builder.Build();
@@ -159,6 +179,12 @@ if (!app.Environment.IsDevelopment())
     var raised = permitDefaults.Where(p => p.Value > p.Default).Select(p => $"RateLimiting:{p.Key}={p.Value} (default {p.Default})").ToList();
     if (raised.Count > 0)
         app.Logger.LogWarning("RateLimiting overrides above the shipped defaults outside Development: {Overrides}. The raised values belong in the dev overlay only.", string.Join(", ", raised));
+    // GLS-01: not a startup refusal. A host that clients reach directly needs no trusted proxy, and the local Production rehearsal stack
+    // (docker-compose.poc-prod.yml) must not trust one, because its TLS front does not append the client address the way Azure's ingress does.
+    // Without trusted networks behind a proxy, every caller has the proxy's (internal) address: the anonymous bucket is one shared bucket and
+    // the per-client sign-in start budget does not apply (ClientIpKey.ForClientBudget), so sign-in starts fall back to the global budget only.
+    if (!useForwardedHeaders)
+        app.Logger.LogWarning("No trusted proxy is configured (Security:TrustedProxyNetworks). Behind a proxy every caller then shares the proxy's address: the anonymous per-IP bucket is shared and sign-in starts have no per-client budget (GLS-01).");
 }
 foreach (var warning in app.Services.GetRequiredService<Tether.SharedKernel.Security.DerivedKeys>().Warnings)
     app.Logger.LogWarning("{Warning}", warning);
@@ -220,6 +246,16 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async ctx =>
     await result.ExecuteAsync(ctx);
 }));
 app.UseStatusCodePages(ctx => Problems.ForStatus(ctx.HttpContext.Response.StatusCode).ExecuteAsync(ctx.HttpContext));
+
+// GLS-01 review F4 and R1: /health/* only for requests without X-Forwarded-For or X-Original-For (HealthGate; headers only, any address).
+// After the forwarded-headers middleware, which turns a used X-Forwarded-For into X-Original-For; after the status-code pages, so the 404 has
+// the same problem body as any unknown route.
+var healthGate = app.Services.GetRequiredService<HealthGate>();
+app.Use((ctx, next) =>
+{
+    if (IsHealthProbe(ctx) && !healthGate.Allow(ctx)) { ctx.Response.StatusCode = 404; return Task.CompletedTask; }
+    return next(ctx);
+});
 
 
 // SEC-031 / SEC-030: state-changing requests must come from an allow-listed Origin.
