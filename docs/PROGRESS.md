@@ -240,9 +240,23 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
   - #27 (postgres 16.16-alpine for the dev database) is waiting on a CI run. Its first run failed a flaky focus test in `stop-move.spec.ts` (`docs/ops/ci-matrix.md`).
   - None of this is deployed until the next deploy run.
 - **G1 wording kept (PO-20cj).** The PO chose to keep the gate's current wording; the proposed text is not applied. G1 stays BLOCKED.
+- **GLS-01 fix built** (branch `fix/gls-01-per-client-signin`). Opus built it. Fable reviewed it three times (no finding above LOW; the last pass: ship). QA verified it twice. The changes:
+  - **One trusted hop.** The API trusts only the last X-Forwarded-For entry, and only from a private-range peer (10/8, 172.16/12, 192.168/16, 100.64/10): X-Forwarded-For only, ForwardLimit 1. It refuses to start with `ASPNETCORE_FORWARDEDHEADERS_ENABLED`.
+  - **Per-client starts.** Each client gets 20 sign-in starts a minute (PO-20ck) before the global 300. With trust on, starts with no usable client address share one bucket of 20 and log a warning, so a change in Azure's header chain shows up instead of reopening GLS-01.
+  - **Health checks.** `/health/*` is answered only to requests carrying no forwarded header (Azure's probes go straight to the container). The first allowed probe logs its address range once, so the probe source gets measured.
+  - **Internal ingress enforced.** The release guard, a text tripwire, refuses a template where an app that trusts forwarded headers is not literally internal. A new live check after every deploy confirms the API's ingress is internal. The deploy plan step now reads the commit's whole `infra/` folder, so modules are checked too.
+  - **Local rehearsal.** Its TLS front now appends the client address the way Azure's ingress does. The rehearsal ran with all six probes passing.
+  - **Counts.** API 3,031 passed (base 2,974); infra cases 194 smoke (base 118), 6 tls-proxy, 66 preflight, 6 template-cycles. Mutants for each new rule were killed.
+  - **Status.** GLS-01 is FIXED-UNVERIFIED until a deploy and the live checks in its register row, each needing the PO's OK.
+  - **Follow-ups, not built:**
+    - the invalid-callback bucket is still global;
+    - IPv6 starts are keyed per /64;
+    - deliberately obfuscated names (ternary or `union` around a split name) still pass the guard;
+    - no E2E test runs with trust on;
+    - no test pins Next.js passing X-Forwarded-For through unchanged.
 
 **Next (each deploy approved by the PO):**
-1. The GLS-01 fix (ruling above), reviewed by a senior who did not build it and checked by QA, then a deploy.
+1. Merge the GLS-01 fix after CI, then a deploy (access=invited, new code), then its live checks.
 2. Export-all and delete-account (ADR-021, PO-20ax) before anyone else is invited.
 3. Real Azure Speech and Claude after the PO accepts the vendor terms in person.
 4. The emergency stop (`closed`) has never run in Azure. Rehearse it when the PO wants.

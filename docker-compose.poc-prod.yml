@@ -85,7 +85,11 @@ services:
       Auth__Google__HostedDomainPolicy: "refuse"
       Auth__Invite__Emails: "${TETHER_POC_INVITED_EMAILS:-rehearsal@example.invalid}"
       DataProtection__Certificate: "${TETHER_POC_DP_CERT_PFX:?run infra/local/make-local-prod-env.sh and pass its poc-prod.env with --env-file}"
-      # Deliberately NOT set, as in Azure: Auth__DevLogin__Enabled, DataProtection__KeysPath, any trusted proxy, any rate limit.
+      # Deliberately NOT set, as in Azure: Auth__DevLogin__Enabled, DataProtection__KeysPath, any rate limit.
+      # Also not set, UNLIKE Azure: Security__TrustedProxyNetworks (GLS-01). The local TLS front (infra/local/tls-proxy.mjs) appends the
+      # client's address to X-Forwarded-For as Azure's ingress does, so the API sees the same chain shape and answers 404 to /health
+      # through the proxy (smoke probe 3). But every local client is an internal address anyway, so trust would change nothing here:
+      # sign-in starts get the global budget only, and the API logs a "No trusted proxy is configured" warning at startup. Expected.
     networks: [backend]
     depends_on:
       postgres:

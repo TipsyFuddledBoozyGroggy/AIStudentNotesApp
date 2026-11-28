@@ -17,6 +17,17 @@
 #   image  prints the container image of that single active, newest, ready revision; prints nothing when there is no
 #          such revision. Gate-only runs compare it with the image of the commit they were asked to keep.
 #
+#   ingress  (GLS-01) prints exactly one word about the app's LIVE ingress, read from the same container-app GET:
+#     internal   properties.configuration.ingress.external is the boolean false, and every additionalPortMappings entry (if any)
+#                has external false too
+#     external   it is the boolean true, or an additional port mapping is not external false
+#     none       the app has no ingress at all
+#     unknown    anything else (no app, Azure unreadable, another shape)
+#   trust    (GLS-01) whether the app's live template (containers and init containers) has an environment variable whose
+#            name, in any letter case, contains TrustedProx (Security__TrustedProxies*, Security__TrustedProxyNetworks*) or
+#            FORWARDEDHEADERS_ENABLED: prints yes, no, or unknown (no app, Azure unreadable, no readable container list).
+#   smoke.sh fails the run unless the API's ingress is internal and the web app's trust is no.
+#
 # Fails closed: every doubt is `other` (or an empty image), never `google`. Prints no host name, id or secret.
 # Needs: az (signed in), jq.
 set -uo pipefail
@@ -27,8 +38,8 @@ query="${3:-mode}"
 api_version="2025-01-01"
 
 case "$query" in
-  mode|image) ;;
-  *) echo "api-signin-mode.sh: the third argument must be mode or image" >&2; exit 64 ;;
+  mode|image|ingress|trust) ;;
+  *) echo "api-signin-mode.sh: the third argument must be mode, image, ingress or trust" >&2; exit 64 ;;
 esac
 
 answer() { # $1 = what to print for `mode`; `image` prints nothing unless the caller got as far as the image
@@ -38,6 +49,28 @@ answer() { # $1 = what to print for `mode`; `image` prints nothing unless the ca
 
 app_json="$(az resource show --resource-group "$resource_group" --name "$app_name" \
   --resource-type Microsoft.App/containerApps --api-version "$api_version" --output json 2>/dev/null)" || app_json=""
+
+# GLS-01: the live ingress and the trusted-proxy settings, from that one read. Every doubt is `unknown`.
+if [ "$query" = "ingress" ]; then
+  got="$(jq -r '.properties.configuration.ingress as $i
+    | if ($i | type) == "null" and (.properties.configuration | type) == "object" then "none"
+      elif ($i | type) == "object" and ($i.external | type) == "boolean"
+           and (($i.additionalPortMappings | type) == "null" or ($i.additionalPortMappings | type) == "array") then
+        (if $i.external or any(($i.additionalPortMappings // [])[]; .external != false) then "external" else "internal" end)
+      else "unknown" end' <<< "$app_json" 2>/dev/null)" || got=""
+  case "$got" in internal|external|none) echo "$got" ;; *) echo unknown ;; esac
+  exit 0
+fi
+if [ "$query" = "trust" ]; then
+  got="$(jq -r '.properties.template as $t
+    | if ($t | type) != "object" or ($t.containers | type) != "array" then "unknown"
+      else ([($t.containers + (if ($t.initContainers | type) == "array" then $t.initContainers else [] end))[]?
+              | (.env // [])[]? | (.name // "") | ascii_downcase
+              | select(contains("trustedprox") or contains("forwardedheaders_enabled"))] | if length > 0 then "yes" else "no" end)
+      end' <<< "$app_json" 2>/dev/null)" || got=""
+  case "$got" in yes|no) echo "$got" ;; *) echo unknown ;; esac
+  exit 0
+fi
 if [ -z "$app_json" ]; then
   # No answer: either the app does not exist or Azure could not be read. Tell them apart with a listing, which
   # succeeds with an empty result when the app is simply not there.

@@ -142,6 +142,9 @@ https
         if (!is("signin-no-hsts")) headers["Strict-Transport-Security"] = "max-age=31536000";
         return send(res, 200, headers, "<h1>Sign in</h1>");
       }
+      // URL parsing resolves /api/%2e%2e/health/live and /api/../health/live to this path, as the real proxy did (GLS-01 F4).
+      case "GET /health/live":
+        return is("health-reachable") ? send(res, 200, { "Content-Type": "text/plain" }, "Healthy") : problem(res, 404, "not_found");
       default:
         return problem(res, 404, "not_found");
     }

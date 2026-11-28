@@ -3,6 +3,22 @@ using System.Net.Sockets;
 
 namespace Tether.Host;
 
+/// <summary>
+/// The parsed <c>Security:TrustedProxies</c> and <c>Security:TrustedProxyNetworks</c>, matched the way the forwarded-headers middleware matches
+/// them (an IPv4-mapped IPv6 peer is also tried as IPv4). The forwarded-chain log reads it to say whether the connecting peer was trusted.
+/// </summary>
+internal sealed record TrustedForwarders(IPAddress[] Proxies, IPNetwork[] Networks)
+{
+    public bool IsEmpty => Proxies.Length + Networks.Length == 0;
+
+    public bool Contains(IPAddress? ip)
+    {
+        if (ip is null) return false;
+        if (ip.IsIPv4MappedToIPv6 && Contains(ip.MapToIPv4())) return true;
+        return Proxies.Contains(ip) || Networks.Any(n => n.Contains(ip));
+    }
+}
+
 /// <summary>Validation of edge-facing configuration (M1R-N01, M1R-N02). All checks run at startup and name the offending key, never a secret.</summary>
 internal static class EdgeConfig
 {
@@ -41,6 +57,17 @@ internal static class EdgeConfig
             nets.Add(net);
         }
         return ([.. addrs], [.. nets]);
+    }
+
+    /// <summary>
+    /// ASPNETCORE_FORWARDEDHEADERS_ENABLED=true (configuration key FORWARDEDHEADERS_ENABLED) makes ASP.NET Core add its own forwarded-headers
+    /// middleware that trusts X-Forwarded-For and X-Forwarded-Proto from EVERY peer, outside <c>Security:TrustedProxyNetworks</c>. Refused in
+    /// every environment (GLS-01 review): trust here comes only from the explicit lists.
+    /// </summary>
+    public static void EnsureNoFrameworkForwarding(string? value)
+    {
+        if (bool.TryParse(value?.Trim(), out var on) && on)
+            throw new InvalidOperationException("ASPNETCORE_FORWARDEDHEADERS_ENABLED must not be true: it trusts forwarded headers from every peer. Use Security:TrustedProxyNetworks.");
     }
 
     /// <summary>"*" (or nothing) accepts any Host header, which enables host-header attacks; only Development may do that.</summary>

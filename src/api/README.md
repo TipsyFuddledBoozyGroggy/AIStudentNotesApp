@@ -16,12 +16,13 @@ Integration tests create a throwaway `cc_test_*` database on the compose Postgre
 | Key | Default | Purpose |
 |---|---|---|
 | `Security:AllowedOrigins` | empty (fail closed) | CSRF Origin allow-list for unsafe methods |
-| `Security:TrustedProxies` / `Security:TrustedProxyNetworks` | empty | Only these peers may set `X-Forwarded-For/Proto`. Empty means the headers are ignored entirely. |
+| `Security:TrustedProxies` / `Security:TrustedProxyNetworks` | empty | Only these peers may set `X-Forwarded-For` (X-Forwarded-Proto is never taken), and only the last entry counts (ForwardLimit 1). Empty means the headers are ignored entirely (and outside Development a startup warning says so). Azure sets the four private-use IPv4 ranges (`infra/main.bicep`, LD-2026-11-28); safe only while the API has internal ingress. |
 | `Security:ETagKey` | random per process | Base64, at least 32 bytes. Set it in any multi-instance or restart-sensitive deployment, otherwise clients get 412 after a restart. |
 | `DataProtection:KeysPath` | unset (ephemeral keys, warning in non-Development) | Directory for persisted cookie-encryption keys. Mount a volume or secret; never commit keys. Keys are not encrypted at rest here. |
 | `RateLimiting:ApiPermitPerMinute` | 120 | Per authenticated user, all routes |
 | `RateLimiting:WritePermitPerMinute` | 30 | Per user, POST/PUT/PATCH/DELETE (additional bucket) |
-| `RateLimiting:AnonymousPermitPerMinute` | 60 | Per client IP for unauthenticated requests, including `/health/*` |
+| `RateLimiting:AnonymousPermitPerMinute` | 60 | Per client IP for unauthenticated requests; `/health/*` has its own per-IP bucket of the same size |
+| `RateLimiting:AuthStart*` / `AuthCallback*` | see auth.v1 section 8 | Google sign-in budgets, incl. `AuthStartPerClientPermitPerMinute` (20, per client address, before the global 300; GLS-01) |
 | `RateLimiting:AuthPermitPerMinute` | 10 | Per client IP on login |
 | `RateLimiting:AudioTicketPermitPerMinute` | 6 | Per user on `POST /sessions/{id}/audio-ticket` (C-04) |
 | `Speech:Provider` | `replay` | Only `replay` (deterministic demo source) is accepted; startup fails otherwise. `Speech:Replay:Script` (JSON array of `{startMs,endMs,text,correction?}`) and `Speech:Replay:Faults:{DropFromMs,DropToMs,DelayMs,ErrorAtMs,ErrorDurationMs}` drive tests and drills |

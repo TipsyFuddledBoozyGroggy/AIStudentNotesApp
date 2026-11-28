@@ -137,7 +137,7 @@ public class ForwardedChainLogTests(ForwardedChainLogTests.Factory f) : IClassFi
         var lines = f.Logs.Lines.ToArray();
         var chain = Assert.Single(lines, l => l.Contains("Forwarded chain", StringComparison.Ordinal) && l.Contains("6 X-Forwarded-For entries", StringComparison.Ordinal));
         Assert.Contains("[public-v4,private-v4,public-v6,unparsable,private-v4,private-v6]", chain);
-        Assert.Contains("connecting peer public-v4", chain);
+        Assert.Contains("connecting peer public-v4, range public, trusted proxy: False", chain); // this fixture trusts no proxy
         Assert.Contains("X-Forwarded-Proto present: True", chain);
         Assert.Contains("X-Forwarded-Host present: False", chain);
         foreach (var a in Addresses.Append("garbage-host").Append("51000"))
@@ -148,7 +148,7 @@ public class ForwardedChainLogTests(ForwardedChainLogTests.Factory f) : IClassFi
     public void Twenty_samples_after_start_then_at_most_one_an_hour()
     {
         var clock = new TestClock();
-        var log = new ForwardedChainLog(clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<ForwardedChainLog>.Instance);
+        var log = new ForwardedChainLog(clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<ForwardedChainLog>.Instance, new TrustedForwarders([], []));
         Assert.Equal(20, Enumerable.Range(0, 25).Count(_ => log.ShouldLog()));
         clock.Advance(TimeSpan.FromMinutes(59));
         Assert.False(log.ShouldLog());

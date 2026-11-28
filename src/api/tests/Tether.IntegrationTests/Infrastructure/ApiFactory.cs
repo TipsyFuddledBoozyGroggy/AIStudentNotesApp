@@ -96,7 +96,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         foreach (var k in new[] { "DocsReadPermitPerMinute", "DocsWritePermitPerMinute" })
             builder.UseSetting("RateLimiting:" + k, "100000");
         // Google sign-in buckets (auth.v1 section 8); GoogleSignInRateLimitTests put real values back.
-        foreach (var k in new[] { "AuthStartPermitPerMinute", "AuthStartPerBinderPermitPerMinute", "AuthCallbackPermitPerMinute", "AuthCallbackPerBinderPermitPerMinute", "AuthCallbackInvalidPermitPerMinute" })
+        foreach (var k in new[] { "AuthStartPermitPerMinute", "AuthStartPerClientPermitPerMinute", "AuthStartPerBinderPermitPerMinute", "AuthCallbackPermitPerMinute", "AuthCallbackPerBinderPermitPerMinute", "AuthCallbackInvalidPermitPerMinute" })
             builder.UseSetting("RateLimiting:" + k, "100000");
         builder.UseSetting("Syllabus:Worker:PollMilliseconds", "40");
         foreach (var (k, v) in GoogleSettings) builder.UseSetting(k, v);
