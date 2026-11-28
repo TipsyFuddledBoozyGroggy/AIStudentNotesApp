@@ -24,7 +24,12 @@ name: tether-poc-prod
 
 services:
   postgres:
-    image: postgres:16.15-alpine
+    # The dev database image of docker-compose.yml (infra/local/postgres-dev.Dockerfile).
+    build:
+      context: infra/local
+      dockerfile: postgres-dev.Dockerfile
+    image: tether-dev-postgres:16.15
+    pull_policy: build
     # SB-01: same logging settings as docker-compose.yml (no row or statement text in the server log).
     command:
       - postgres

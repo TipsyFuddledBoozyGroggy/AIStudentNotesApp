@@ -74,6 +74,12 @@ Local development never needs Azure. The hosted trial, its access modes (`team`,
 procedure are in `infra/README.md`. There the API always runs as Production: development login cannot start, and only
 invited Google accounts can sign in (ADR-022, `docs/architecture/go-live-signin-adr.md`). Each deploy waits for the PO's approval.
 
+## The database image
+The local and CI database is built, not pulled. `infra/local/postgres-dev.Dockerfile` takes `postgres:16.15-alpine`
+(pinned by digest), installs Alpine's security fixes and runs as the `postgres` user. Compose rebuilds it on every `up`,
+from the build cache when nothing changed, so only a build with an empty cache needs the internet. CI's `image-scan` job
+scans it with no ignore list. Dependabot proposes new digests and stays on Postgres 16, the version Azure runs.
+
 ## Database logging (SB-01)
 `docker-compose.yml` starts Postgres with logging settings that keep row and statement text out of the server log
 (`log_error_verbosity=terse`, `log_min_error_statement=panic`, `log_statement=none`, `log_duration=off`, parameter

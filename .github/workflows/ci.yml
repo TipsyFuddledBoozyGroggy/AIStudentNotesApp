@@ -543,9 +543,10 @@ jobs:
           fail-on-severity: high
           comment-summary-in-pr: never
 
-  # There is no API Dockerfile yet (no deployable image exists). This scans what the repo does ship or run:
-  # the Postgres image used by compose (fails on fixable HIGH/CRITICAL), the dotnet SDK dev-tooling image
-  # (report only: it is never deployed) and the repo's config files (compose, workflows) for misconfiguration.
+  # Scans what CI and local development run: the dev database image, built from infra/local/postgres-dev.Dockerfile
+  # exactly as docker compose builds it for the api and e2e jobs (fails on fixable HIGH/CRITICAL, no ignore list); the
+  # dotnet SDK dev-tooling image (report only: it is never deployed); and the repo's config files for misconfiguration.
+  # The deployed API and web images are not scanned here yet (docs/ops/ci-matrix.md, Known limits).
   #
   # SBR-01 (cache half). A third-party action always receives the runtime cache token and could write ANY cache key.
   # Caches written on `main` are readable by every PR and by the nuget/playwright restores in api, e2e-harness and
@@ -569,13 +570,14 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
         with:
           persist-credentials: false
-      - name: Trivy image scan, postgres:16.15-alpine (gate; gosu ignores in .trivyignore.yaml expire 2026-12-01)
+      - name: Build the dev database image (docker compose, as the api and e2e jobs build it)
+        run: docker compose build postgres
+      - name: Trivy image scan, dev database image (gate, no ignore list)
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1  # v0.35.0
         with:
           cache: false
           scan-type: image
-          image-ref: postgres:16.15-alpine
-          trivyignores: .trivyignore.yaml
+          image-ref: tether-dev-postgres:16.15
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
@@ -588,7 +590,9 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "0"
-      - name: Trivy config scan (compose and workflows)
+      # Of the repo's files, Trivy 0.69.3 reads only the Dockerfiles (src/api, src/web, infra/local); it does not read
+      # compose files, workflows or Bicep (checked 2026-11-28 on a clean copy of the tree).
+      - name: Trivy config scan (Dockerfiles)
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1  # v0.35.0
         with:
           cache: false
