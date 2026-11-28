@@ -183,7 +183,7 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
   - The dev guide (provider settings, lint commands, flaky tests), the handoff doc, and the ADR-022, `infra/README.md`, `infra/main.bicep` and workflow header lines that still said "not deployed" or "never run".
   - CLAUDE.md: the real repository layout, and the agent names that no longer exist.
 - **Found while refreshing:**
-  - The Trivy `image-scan` job has failed on every Dependabot PR run read. It still reports the 26 gosu findings that `.trivyignore.yaml` should ignore. The pinned action does handle a single YAML ignore file, so that is not the cause, and the cause is not found yet. The ignore entries expire on 2026-12-01.
+  - The Trivy `image-scan` job has failed on every Dependabot PR run read. (Corrected 2026-11-28: the cause was not gosu or the ignore file. See "Trivy fixed" below.)
   - QA noted five issues with no row in the findings register:
     - the default "any Azure service" database firewall rule;
     - the web app's minimal CSP, with no test of the web headers;
@@ -191,6 +191,21 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
     - the built app images are never scanned;
     - Container Apps secrets can be read by anyone with Contributor on the group.
   - Four register rows look stale: M2C-08, M2C-29, NEW-03, SBR-03.
+- **Trivy fixed (2026-11-28).**
+  - **Cause.** The gosu ignores worked. The gate failed on fixable HIGH findings in the upstream image's own `krb5-libs`, `libxml2` and `libxslt`: 19 on 2026-11-15, 26 by 2026-11-27. Yesterday's reading took the 26 for the gosu findings.
+  - **No clean tag.** `postgres:16.15-alpine` was built on 2026-11-05 and not rebuilt since. A local scan found no clean 16.15 tag (alpine 26, alpine3.23 26, bookworm 6, trixie 59). gosu was unchanged in all of them, and its ignores expire on 2026-12-01.
+  - **Fix.** New `infra/local/postgres-dev.Dockerfile`:
+    - starts from the upstream image, pinned by digest;
+    - runs `apk upgrade`;
+    - runs as the `postgres` user, with gosu removed.
+  - **Where it is used.** It is the database of all three compose files, and so of every CI job. `image-scan` builds it with compose and gates on it with no ignore list. `.trivyignore.yaml` is deleted. Dependabot now watches `infra/local`, and stays on Postgres 16.
+  - **Checked locally:**
+    - Image scan: 0 HIGH or CRITICAL.
+    - Config scan: clean. It reads only the four Dockerfiles, so the step name "compose and workflows" was wrong and was corrected.
+    - actionlint and the compose configs: clean.
+    - A fresh volume initializes, with no process running as root.
+    - A volume made by the upstream image opens with its data.
+  - **Not checked yet:** the pull request run on GitHub.
 
 **Next (each deploy approved by the PO):**
 1. The PO tests Google sign-in behind Entra (Run A checks in `infra/README.md`).

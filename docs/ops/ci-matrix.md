@@ -1,8 +1,8 @@
-# CI matrix (refreshed 2026-11-27 from the workflow files and real GitHub runs)
+# CI matrix (refreshed 2026-11-27 from the workflow files and real GitHub runs; Trivy parts 2026-11-28)
 
 **Status.** CI has run on GitHub many times since 2026-11-01. The first fully green run was 41336514945 on 2026-11-01. `ci.yml` runs on every push to main and on every pull request. The most recent green run on main is 46101097100 (commit 49e33a3, 2026-11-28 03:04 UTC). Dates below are UTC. **Nothing in this file clears release gate G5.** Green runs are evidence that the jobs work. They are not a deployment record, a restore drill, telemetry or a cost review. `docs/RELEASE_GATES.md` is the canonical register.
 
-Files: `.github/workflows/ci.yml`, `codeql.yml`, `deploy-azure-dev.yml`, `.github/dependabot.yml`, `docs/ops/db-log-canary.sh`, `.trivyignore.yaml`.
+Files: `.github/workflows/ci.yml`, `codeql.yml`, `deploy-azure-dev.yml`, `.github/dependabot.yml`, `docs/ops/db-log-canary.sh`, `infra/local/postgres-dev.Dockerfile`.
 
 ## Jobs (ci.yml)
 
@@ -19,7 +19,7 @@ Durations are measured job times (start to finish on the runner, queue time excl
 | `secret-scan` | always | gitleaks 8.21.2 over full history, tarball checked against a pinned SHA-256 | 7 to 13 s | `gitleaks detect --source . --config .gitleaks.toml --redact` |
 | `dependency-audit` | always | `npm audit` (prod: any severity fails; all: high/critical fail, moderate allowed up to the known 14); `dotnet list package --vulnerable --include-transitive`, fails on High/Critical or if the check cannot run | 35 to 41 s | same commands in `src/web` and `src/api` |
 | `dependency-review` | pull requests with `code` | GitHub dependency review, fails on high | not measured on a push; ran on PRs | none |
-| `image-scan` | pull requests with `code`, never push | Trivy: `postgres:16.15-alpine` (gate, fixable HIGH/CRITICAL), `dotnet/sdk:10.0` (report only), repo config scan. Trivy DB cache off | not measured (skipped in the runs above) | `docker run --rm aquasec/trivy:0.69.3 image --ignorefile .trivyignore.yaml --ignore-unfixed --severity HIGH,CRITICAL postgres:16.15-alpine` |
+| `image-scan` | pull requests with `code`, never push | Builds the dev database image with `docker compose build postgres`, then Trivy: that image (gate, fixable HIGH/CRITICAL, no ignore list), `dotnet/sdk:10.0` (report only), config scan of the Dockerfiles (gate). Trivy DB cache off | not measured (skipped in the runs above) | `docker compose build postgres`, `docker save tether-dev-postgres:16.15 -o pg.tar`, then `docker run --rm -v "<folder with pg.tar>:/out" aquasec/trivy:0.69.3 image --input /out/pg.tar --ignore-unfixed --severity HIGH,CRITICAL` |
 | `ci-result` | always | The one check for branch protection: fails if any needed job failed or was cancelled; skipped counts as success | 2 to 5 s | none |
 
 Wall time of a full push run, from the same five runs: 19 min 9 s, 19 min 13 s, 20 min 34 s, 22 min 41 s, 27 min 23 s (the last includes a rerun). Typical: 19 to 23 minutes. `screens-b` sets it. Slowest shards vary by about 4 minutes between runs, so treat the figures as a range.
@@ -37,7 +37,7 @@ A plain `git diff --name-only <base> HEAD` and a shell `case`. No third-party ac
 | `src/shared/contracts/*` | backend and web |
 | `src/api/*`, `docker-compose*.yml`, `global.json`, `Directory.*` (any folder) | backend |
 | `src/web/*` | web |
-| anything else (for example `infra/*` non-markdown, `scripts/*` non-shell files, `.gitattributes`, `.trivyignore.yaml`) | backend and web (conservative) |
+| anything else (for example `infra/*` non-markdown, `scripts/*` non-shell files, `.gitattributes`) | backend and web (conservative) |
 
 There is no `infra/` or `scripts/` rule. `infra/` files and `scripts/*.mjs` hit the "anything else" line and run everything. Any `.sh` or `.ps1` file runs everything wherever it lives (SBR-04). A markdown file such as `infra/README.md` counts as docs-only.
 
@@ -130,9 +130,15 @@ The infra-scripts CI job exists because Azure refused the template in a run for 
 
 `docker-compose.yml` starts Postgres with `log_error_verbosity=terse`, `log_min_error_statement=panic`, `log_statement=none`, `log_duration=off`, `log_parameter_max_length(_on_error)=0`, no `auto_explain`. `docs/ops/db-log-canary.sh <container> [--passive]` proves it: active mode forces a CHECK violation with a canary string and greps `docker logs`; passive mode greps the whole log for any `CANARY-`/`CANARY_` marker the suites wrote. Exit 0 clean, 1 leak, 2 the probe could not run. Both modes run after the tests in `api` and in every `e2e-real` shard. A deployed database needs the same settings in its parameter group (deployment prerequisite, not covered by CI). The script must stay LF; `.gitattributes` forces LF for `*.sh`.
 
-## Trivy and the postgres image
+## Trivy and the dev database image
 
-`image-scan` gates on `postgres:16.15-alpine`. Every postgres 16 tag checked on 2026-11-01 showed the same 26 HIGH findings, all in the Go stdlib of `/usr/local/bin/gosu` (upstream, not the tag). `.trivyignore.yaml` ignores those IDs for that path only, with `expired_at: 2026-12-01`, on the reasoning that gosu runs once to drop root and opens no listener. On or before 2026-12-01: re-scan the newest `postgres:16.x-alpine`; delete the file if gosu is rebuilt, otherwise renew with a fresh justification or change the base. This applies to local and CI containers only; a deployed database is managed Postgres.
+`image-scan` gates on the dev database image that `infra/local/postgres-dev.Dockerfile` builds from `postgres:16.15-alpine` (pinned by digest). There is no ignore list. Local and CI only; a deployed database is Azure's managed Postgres.
+
+Until 2026-11-28 the job scanned the upstream image directly and failed on every PR run. Run records read on 2026-11-28:
+- 41331403769 (2026-11-01, before an ignore file existed): 26 HIGH in the Go standard library of `/usr/local/bin/gosu` (gosu 1.19, go1.24.6). `.trivyignore.yaml` then ignored those IDs for that path until 2026-12-01.
+- 43774509132 (2026-11-15), 45084770115 (2026-11-22), 45873958134 (2026-11-26), 45979328130 (2026-11-27): the gosu findings were suppressed, as intended. The job failed on Alpine packages instead: 19, 20, 20 and 26 fixable HIGH in `krb5-libs`, `libxml2` and `libxslt`. The upstream image was built on 2026-11-05 and not rebuilt since, though Alpine had published the fixed packages.
+
+A local scan on 2026-11-28 (Trivy 0.69.3, as in CI) found no clean postgres 16.15 tag: `-alpine` and `-alpine3.23` 26 findings each, `-bookworm` 6, `-trixie` 59, and the same gosu in all of them. The dev image runs `apk upgrade`, starts as the `postgres` user and removes gosu; the entrypoint calls gosu only when it starts as root. Result: 0 HIGH or CRITICAL, fixed or not. Tested locally: a fresh volume initializes, every process runs as `postgres`, and a volume created by the upstream image opens with its data. Dependabot watches `infra/local` and stays on Postgres 16, the version Azure runs.
 
 ## Reading a failed run
 
@@ -145,14 +151,14 @@ The infra-scripts CI job exists because Azure refused the template in a run for 
 
 ## Known limits
 
-- **PR-only jobs have run, on Dependabot PRs only.** All 25 PRs ever opened are Dependabot PRs (10 open, 15 closed, none merged). `dependency-review` passed on them (for example 45979328130, 45083059394). `image-scan` (Trivy) has **failed** on every PR run I read (45979328130 on 2026-11-27, 45083059394 on 2026-11-22, 41331403769 on 2026-11-01). In 45979328130 it reported 26 HIGH findings (the gosu ones) even though `.trivyignore.yaml` was present; I did not establish why. So the gate has never been seen green on GitHub, and the ignore file is unproven on the runner. Neither job has run on a PR from the maintainers.
+- **PR-only jobs have run, on Dependabot PRs only.** All 25 PRs ever opened are Dependabot PRs (10 open, 15 closed, none merged). `dependency-review` passed on them (for example 45979328130, 45083059394). `image-scan` (Trivy) failed on every one of those runs because of the upstream postgres image's own packages (see "Trivy and the dev database image"). Corrected 2026-11-28: the 2026-11-27 version of this file said the 26 findings in 45979328130 were the gosu ones and the ignore file was not applied; they were krb5-libs, libxml2 and libxslt, and the ignore file worked.
 - Branch protection on `main` (read 2026-11-27 with `gh api .../branches/main/protection`): the required check is `ci result (all required jobs)`, not shard names; no required reviews; force pushes off; not enforced for admins (SEC-040).
 - **Flaky tests.**
   - Run 46078651462 (2026-11-27, commit b9a6367) failed once in `RealtimeAudioTests.Timecodes_come_from_accepted_sample_counts_not_from_the_client_supplied_offset` with "The remote end closed the connection" and passed on rerun. Not fixed.
   - `RealtimeAudioTests.Deleting_a_streaming_session_closes_the_socket...` once closed 1000 instead of 4409 (see `docs/PROGRESS.md`). Not fixed.
   - `docs/DEVELOPMENT.md` lists two older load-sensitive tests seen 2026-11-01: `AiRouteTests.Concurrent_requests_with_the_same_key_make_exactly_one_catch_up_and_all_get_it` (expects 5 `Idempotency-Replayed` headers, got 4; a real race is not ruled out) and a `RealtimeLogCanaryTests` `ObjectDisposedException` (fixed). Run the .NET integration suite on an idle machine.
   - Font-fetch failures in `next build` are retried in the workflow.
-- **Not implemented:** nightly or scheduled full matrix (CI has no `schedule`; only CodeQL does); PR-subset of looks; AI evals as a CI job; bundle budget; an image scan of the built API and web images (the Dockerfiles exist and the deploy workflow builds them, but `image-scan` still scans only the postgres image, the SDK image and the config files); backups, restore drill, telemetry and cost dashboards.
+- **Not implemented:** nightly or scheduled full matrix (CI has no `schedule`; only CodeQL does); PR-subset of looks; AI evals as a CI job; bundle budget; an image scan of the built API and web images (the Dockerfiles exist and the deploy workflow builds them, but `image-scan` scans only the dev database image, the SDK image and the Dockerfiles); backups, restore drill, telemetry and cost dashboards.
 - gitleaks tarball is checked against a pinned SHA-256 (trust on first use: it catches a later replaced asset, not a release that was bad when pinned).
 - `image-scan` runs on PRs only, so main is not scanned after merge (SBR-01). The runtime cache token is still exposed to the Trivy action until it is replaced by a checksum-pinned binary (follow-up).
 - Editing `docs/ops/` (including this file) runs every heavy job on a PR (SBR-04).

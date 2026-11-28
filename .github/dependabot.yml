@@ -26,3 +26,12 @@ updates:
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 3
+  # The local-only images: the dev database (postgres-dev.Dockerfile) and the rehearsal tools (rehearsal.Dockerfile).
+  - package-ecosystem: docker
+    directory: /infra/local
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    ignore:
+      # Azure runs Postgres 16 (infra/main.bicep), so the dev and CI database stays on 16.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]

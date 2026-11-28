@@ -65,7 +65,7 @@ A student can sign in, create a course, voluntarily start and stop a lecture ses
 src/web/              Next.js client, unit tests, Playwright suites (e2e, e2e-harness, e2e-screens)
 src/api/              ASP.NET Core solution Tether.slnx: src/Tether.Host, src/Modules/*, src/Tether.DocReader, tests/
 src/shared/contracts/ versioned JSON Schema contracts and fixtures
-infra/                Bicep template, deploy check scripts and their case tests
+infra/                Bicep template, deploy check scripts and their case tests, local-only images (infra/local)
 scripts/              one-command local start, demo seed, the PO's Azure setup scripts (scripts/azure/)
 .github/              CI, CodeQL and deploy workflows, Dependabot
 .claude/              shared settings (permission deny rules); the team agents live in ~/.claude/agents/ (copies in docs/agents/shared-team/)
