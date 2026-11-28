@@ -171,7 +171,7 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
   - Entra sign-in on, with the expected registration.
   - An outside request without Microsoft sign-in got 401.
   - The API uses `tether_live`. The trial database `tether` stays on the server, untouched.
-- **Not verified yet:** an invited Google sign-in end to end (the PO's test), and the forwarded-header measurement (to be read after the PO's traffic).
+- **Verified on 2026-11-28:** the PO's Google sign-in and the forwarded-header measurement. See "Run A checked" below.
 - **CI flake, not fixed.** `RealtimeAudioTests.Timecodes_come_from_accepted_sample_counts_not_from_the_client_supplied_offset` failed once on b9a6367, a docs-only commit, with "The remote end closed the connection". The rerun passed.
 - **README rewritten** for the app as built (1b39e92). Stale headers turned up in `docs/RELEASE_GATES.md` (2026-10-27), `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT_ROADMAP.md`, `docs/SECURITY.md`, `docs/ops/ci-matrix.md` and the ADR-022 header. A refresh was offered to the PO; gate wording needs the PO.
 - **Stale docs refreshed** (the PO said yes):
@@ -213,10 +213,29 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
 - **PO-20ci.** The PO confirmed that no one else has access to the Azure subscription or the resource group, and accepted Container Apps secrets for the trial. SST-04 is DEFERRED-WITH-REASON until someone else gets Azure access, or production.
 - **Actions history cleaned up** (the PO chose option A). Deleted 121 runs that had failed or been cancelled, that no tracked file cites, and that were not deploy runs: 63 CI failures, 40 CI cancellations, 14 CodeQL failures, 1 CodeQL cancellation and 3 Dependabot failures. Kept: all 30 cited runs, all 5 deploy runs and every green run. 253 runs remain. The workflows themselves were all in use, so none was removed.
 - **Dependabot fix.** The docker-compose job failed (run 46167965458, kept as the record): after 6c7e226 it looked up `tether-dev-postgres` on Docker Hub, but that image is only built locally. The compose entry now ignores it. The base image is still watched through `infra/local`, which already proposed postgres 16.16 (PR #27).
+- **Run A checked by the PO (2026-11-28).**
+  - Google first answered `Error 400: redirect_uri_mismatch`. The API sent the address the setup script prints (read from the container app), so the address registered on the Google client was wrong. The PO replaced it, and the sign-in worked.
+  - Sign out and sign in again worked. The sign-in page shows only the Google button.
+  - The PO deleted the old client secret.
+- **Forwarded-header measurement (ADR-022 R6).**
+  - The PO's 9 requests (the first 20 samples of API revision 2) all had the same shape: one X-Forwarded-For entry, a public IPv4 address, from a private connecting peer, with X-Forwarded-Proto and X-Forwarded-Host present.
+  - After Run B the Lead sent three anonymous requests carrying no fake address, one fake and two fakes (all private). The API saw `[public]`, `[private, public]` and `[private, private, public]`.
+  - So Azure's public ingress always adds the real address last and keeps whatever the client sent to its left.
+- **GLS-01 ruling (LD-2026-11-28).** Trust exactly one hop: the last X-Forwarded-For entry, and only from a private-range peer. The fix:
+  - set `Security:TrustedProxyNetworks` to the private IPv4 ranges (the code already uses ForwardLimit 1);
+  - give sign-in starts a per-client budget ahead of the shared one.
+  The API has no public ingress, so only Azure's ingress can be that peer. Not built yet; GLS-01 stays OPEN.
+- **Run B** (access=invited, gate only).
+  - The first dispatch (46172687226) was cancelled before approval. Main was ahead of the live release, so a gate-only run without `release_sha` would have been refused by design (`infra/scripts/live-rules.sh`), after the PO's approval.
+  - Run 46173626699, with `release_sha` set to c6078a1 (the live release), was green, and all six outside probes passed.
+  - The PO checked in a private window: the sign-in page appears with no Microsoft prompt, and Google sign-in works.
+- **Run R** (access=team, gate only, no `release_sha`; the rollback keeps the live images by itself), run 46174964381: green. It took about 6 minutes from approval (18:17:14 UTC) to the end of the checks (18:23:11). The Microsoft gate answered 401 from outside.
+- **Run B'** (access=invited, gate only, `release_sha` c6078a1), run 46175617600: green in about 6 minutes, and every probe passed.
+- **Result.** The site is public and invite-only since 2026-11-28. Only the PO is on the invite list (PO-20ax).
+- Each gate-only run also started a new API revision (revisions 3, 4 and 5), not only a new website revision.
 
 **Next (each deploy approved by the PO):**
-1. The PO tests Google sign-in behind Entra (Run A checks in `infra/README.md`).
-2. Read the forwarded-header measurement and rule on GLS-01.
-3. Run B `access=invited`.
-4. Run R `access=team` (rollback, timed).
-5. Run B' `access=invited`.
+1. The GLS-01 fix (ruling above), reviewed by a senior who did not build it and checked by QA, then a deploy.
+2. Export-all and delete-account (ADR-021, PO-20ax) before anyone else is invited.
+3. Real Azure Speech and Claude after the PO accepts the vendor terms in person.
+4. The emergency stop (`closed`) has never run in Azure. Rehearse it when the PO wants.

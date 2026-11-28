@@ -1,8 +1,13 @@
-# ADR-022 (accepted; built; first deployed 2026-11-27): invite-only Google sign-in, API in Production
+# ADR-022 (accepted; built; live since 2026-11-28): invite-only Google sign-in, API in Production
 
 Date 2026-11-27. Converged from `proposals/go-live-signin-{opus,fable}.md` and both critiques under the Lead's rulings R1-R12.
 Implements PO-20cg step 1 and S1/S4 in `docs/product/go-live-stories.md`. No gate changes.
-**Status (2026-11-27):** built and tested locally (`docs/PROGRESS.md` iteration 14). Deployed in Run A with access=team (run 46083406628): the API runs as Production behind the Microsoft gate. Not yet verified: an invited Google sign-in end to end, the forwarded-header measurement (GLS-01), and the invited and rollback runs. The [V] and [A] marks below are as written at design time; the progress log records what Run A has since checked.
+**Status (2026-11-28):** built, deployed and verified on the hosted site (`docs/PROGRESS.md` iteration 14).
+- Run A (2026-11-27, run 46083406628) made the API Production behind the Microsoft gate, and the PO signed in with Google end to end.
+- Runs B, R and B' (2026-11-28) took the gate off, rehearsed the rollback (about 6 minutes) and took the gate off for good.
+- The R6 forwarded-header measurement is done, and the Lead ruled on GLS-01 (LD-2026-11-28). That fix is not built yet.
+
+The [V] and [A] marks below are as written at design time; the progress log records what the runs have since checked.
 **[V]** = checked in the repository, **[A]** = assumed and must be proven by a test or by Run A.
 
 **Defects and clarifications found in the rulings (none reverses a ruling):**

@@ -22,19 +22,17 @@ Every provider is a built-in stand-in today: the "Demo source" replays a fixed s
 
 | Story | Status | Notes |
 |---|---|---|
-| S1 Invite-only Google sign-in replaces the test login; API in Production | **Built, not verified** | Deployed in Run A on 2026-11-27 behind the Entra gate (run 46083406628). Waiting on the PO's own Google sign-in test. Open finding GLS-01 (sign-in start budget) waits on the Run A measurement |
-| S4 Cut-over: Entra gate off, rollback | **Built, not verified** | The `invited`, `team` (rollback) and `closed` (emergency stop) access modes exist in the deploy workflow. Runs B (`invited`), R (timed rollback to `team`) and B' (`invited`) are next |
+| S1 Invite-only Google sign-in replaces the test login; API in Production | **Done** (2026-11-28) | Deployed in Run A on 2026-11-27 (run 46083406628). The PO signed in with Google end to end, first behind the Entra gate and then on the public site. Open finding GLS-01 (one visitor can use up the shared sign-in start budget): measured and ruled on 2026-11-28, fix not built |
+| S4 Cut-over: Entra gate off, rollback | **Done** (2026-11-28) | Runs B (46173626699), R (46174964381, rollback about 6 minutes from approval) and B' (46175617600) passed. The site is public and invite-only. The emergency stop (`closed`) exists but has never run in Azure |
 | S2 Export all my data | **Designed** | `architecture/account-export-delete.md` (ADR-021, proposed). Must exist before anyone other than the PO uses Tether (PO-20ax) |
 | S3 Delete my account | **Designed** | Same ADR and the same PO-20ax condition |
 | S5 Real speech and Claude replace the demo | **Not started** | Azure AI Speech and Claude on Azure (PO-20z, PO-20aa). No real call until the PO accepts the vendor terms in person (PO-20bl). Caps in the story: speech 120 minutes a month, AI USD 5 a month, across all users |
 
 ## Next, in order
-1. The PO tests Google sign-in on the hosted site (still behind Entra).
-2. Read the forwarded-header measurement and rule on GLS-01.
-3. Runs B, R and B' (each approved by the PO).
-4. Account-wide export and delete (S2, S3) before inviting anyone else.
-5. Real providers (S5) after the PO accepts the terms.
-6. Back to the finish backlog (items 4 to 14), in the order the PO approved.
+1. The GLS-01 fix (Lead ruling LD-2026-11-28), reviewed, then a deploy approved by the PO.
+2. Account-wide export and delete (S2, S3) before inviting anyone else.
+3. Real providers (S5) after the PO accepts the terms.
+4. Back to the finish backlog (items 4 to 14), in the order the PO approved.
 
 ## Later (from the product plan, not started)
 - Real Google Docs export and Google Calendar writes with least-privilege scopes (each needs its own PO go and a contract change; `API_CONTRACTS_CALENDAR.md` is a draft).

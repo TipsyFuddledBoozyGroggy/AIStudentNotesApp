@@ -1,6 +1,6 @@
 # Tether on Azure: deployment and go-live with Google sign-in
 
-First written 2026-11-26 (the proof of concept went live behind Microsoft sign-in that day). Reworked 2026-11-27 for ADR-022 (`docs/architecture/go-live-signin-adr.md`): invite-only Google sign-in, the API always in Production. **The ADR-022 version was first deployed on 2026-11-27 in Run A (access=team, run 46083406628). The invited and rollback runs have not happened yet.** Providers are mocks only: no AI model and no speech service is created. No release gate changes (G1 stays BLOCKED, G5 stays NOT_VERIFIED).
+First written 2026-11-26 (the proof of concept went live behind Microsoft sign-in that day). Reworked 2026-11-27 for ADR-022 (`docs/architecture/go-live-signin-adr.md`): invite-only Google sign-in, the API always in Production. **The ADR-022 version was first deployed on 2026-11-27 in Run A (access=team, run 46083406628). Runs B, R and B' followed on 2026-11-28: the site is public and invite-only, and the rehearsed rollback took about 6 minutes.** Providers are mocks only: no AI model and no speech service is created. No release gate changes (G1 stays BLOCKED, G5 stays NOT_VERIFIED).
 
 ## What gets created (all inside the resource group `tether-dev`, West US 3)
 
@@ -79,7 +79,9 @@ Each run: GitHub, **Actions**, **Deploy Azure dev (POC)**, **Run workflow** (bra
 | **R** | `team` | ticked | The rollback, done once on purpose and timed: the Microsoft gate goes back on. | The Microsoft prompt is back; after it, your Google account still works and your data is still there. Note how many minutes it took. |
 | **B'** | `invited` | ticked | The Microsoft gate comes off for good. | As after B. Only now tell the people you invited. |
 
-Run B is refused unless Run A is live and working as a Production API. A run with "Change the access mode only" ticked keeps the release that is live and takes a few minutes; it restarts the site once (about a minute).
+Run B is refused unless Run A is live and working as a Production API. A run with "Change the access mode only" ticked keeps the release that is live and takes a few minutes; it restarts the site once (about a minute), and the API too.
+
+For `invited` with "Change the access mode only" ticked, the run must name the release that is live in "release_sha" whenever main has newer commits, which docs and CI changes make the usual case. Otherwise it is refused after your approval, before anything changes. The Lead looks up the live release before starting the run. The rollback (`team`) never needs it.
 
 ## Later
 
@@ -145,6 +147,7 @@ Never add to the environment without a cost decision: a dedicated workload profi
 ## If a deploy fails
 
 - Preflight errors name the missing or malformed secret and the script that sets it. Nothing was deployed.
+- Google says `Error 400: redirect_uri_mismatch`: the Google client's "Authorized redirect URIs" do not hold the exact address the API sends. Print it with `-ShowRedirectAddressOnly` (step 1), then replace the entry on the client whose id Tether uses: https, no slash at the end. Save, wait a few minutes and try again (seen 2026-11-28).
 - "access=invited was refused": Run A is not live yet, or it is not confirmed as a Production API. Run `team` first, try it, then `invited` with "Change the access mode only" ticked.
 - "gate_only was refused" (only when taking the Microsoft gate off, `invited`): the release that is live is not the newest commit. Either put the live commit id in "release_sha", or deploy the newest code first with `team` and nothing ticked, try it, then run `invited` again. Putting the gate back (`team`) is never refused for this reason.
 - "Azure could not say whether the Microsoft gate is on or off": a read from Azure failed. Nothing was changed; run the workflow again.
