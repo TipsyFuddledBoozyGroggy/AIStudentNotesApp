@@ -233,6 +233,13 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
 - **Run B'** (access=invited, gate only, `release_sha` c6078a1), run 46175617600: green in about 6 minutes, and every probe passed.
 - **Result.** The site is public and invite-only since 2026-11-28. Only the PO is on the invite list (PO-20ax).
 - Each gate-only run also started a new API revision (revisions 3, 4 and 5), not only a new website revision.
+- **Dependabot cleared (PO-20cj).**
+  - Merged after green CI: #30 (web test tooling, minor and patch), #31 (.NET patch updates including EF Core 10.0.15 and Npgsql 10.0.4) and #29 (Alpine 3.24 for the rehearsal tools image).
+  - Closed as major version updates, to be planned work: #28 (Node 26), #15 (.NET SDK 11), #11 (GitHub Actions, mostly majors), #5 (Tailwind 4), #4 (Next 16) and #3 (ESLint 10).
+  - Closed as superseded by #31: #24.
+  - #27 (postgres 16.16-alpine for the dev database) is waiting on a CI run. Its first run failed a flaky focus test in `stop-move.spec.ts` (`docs/ops/ci-matrix.md`).
+  - None of this is deployed until the next deploy run.
+- **G1 wording kept (PO-20cj).** The PO chose to keep the gate's current wording; the proposed text is not applied. G1 stays BLOCKED.
 
 **Next (each deploy approved by the PO):**
 1. The GLS-01 fix (ruling above), reviewed by a senior who did not build it and checked by QA, then a deploy.
