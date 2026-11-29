@@ -137,6 +137,36 @@ public abstract class AccountExportTestBase(ApiFactory f) : LectureTestBase(f)
         Assert.Equal(0, limiter.InFlight);
     }
 
+    /// <summary>
+    /// <paramref name="count"/> stopped lectures in one course, each with its consent record and <paramref name="finals"/> transcript finals (5 s
+    /// apart), written in ONE statement (data-modifying CTEs; the foreign keys are checked at its end). Synthetic text only. Returns the
+    /// lecture ids, oldest first.
+    /// </summary>
+    protected async Task<List<Guid>> SeedLecturesAsync(Guid userId, string courseId, int count, int finals)
+    {
+        await using var conn = new NpgsqlConnection(F.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand("""
+            WITH s AS MATERIALIZED (SELECT gen_random_uuid() AS sid, gen_random_uuid() AS cid, g, now() - make_interval(days => @n - g + 1) AS t FROM generate_series(1, @n) g),
+            cr AS (INSERT INTO lectures.consent_records (id, user_id, course_id, session_id, kind, text_version, course_attested, acknowledged_at)
+                   SELECT cid, @u, @c, sid, 'mic_recording', 'consent-draft-v2', true, t FROM s RETURNING id),
+            ls AS (INSERT INTO lectures.lecture_sessions (id, user_id, course_id, title, state, started_at, stopped_at, consent_record_id, demo_source)
+                   SELECT sid, @u, @c, 'Seeded lecture ' || g, 'Stopped', t, t + interval '1 hour', cid, true FROM s RETURNING id),
+            tr AS (INSERT INTO transcript.transcript_events (session_id, seq, user_id, kind, segment_no, start_ms, end_ms, text, confidence, provider, occurred_at)
+                   SELECT sid, k, @u, 'Final', k, (k - 1) * 5000, (k - 1) * 5000 + 4500, 'Seeded sentence ' || k || ' of lecture ' || g || '.', 0.9, 'replay-demo',
+                          t + make_interval(secs => k * 5) FROM s, generate_series(1, @f) k RETURNING 1)
+            SELECT sid FROM s ORDER BY g
+            """, conn);
+        cmd.Parameters.AddWithValue("u", userId);
+        cmd.Parameters.AddWithValue("c", Guid.Parse(courseId));
+        cmd.Parameters.AddWithValue("n", count);
+        cmd.Parameters.AddWithValue("f", finals);
+        var ids = new List<Guid>();
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync()) ids.Add(r.GetGuid(0));
+        return ids;
+    }
+
     protected static bool HasEndRecord(byte[] body) =>
         body.Length >= 22 && body.AsSpan(body.Length - 22, 4).SequenceEqual(EndRecord);
 
@@ -224,14 +254,16 @@ public class AccountExportTests : AccountExportTestBase, IClassFixture<AccountEx
     }
 
     [Fact]
-    public async Task A_complete_export_is_readme_account_courses_then_manifest_and_every_file_validates_against_its_schema()
+    public async Task A_complete_export_without_lectures_has_the_account_files_records_and_pages_then_the_manifest_and_every_file_validates()
     {
         var a = await NewActorAsync();
         var plain = await NamedCourseAsync(a.Client, "Biology 101");
         var full = await NamedCourseAsync(a.Client, "Statistik für Anfänger <b>&</b>", "STAT-1", "Fall 2026", "Dr. Example", "#A1B2C3");
 
         var zip = await ExportOkAsync(a.Client);
-        Assert.Equal(["README.txt", "data/account.json", "data/courses.json", "manifest.json"], zip.Entries.Select(e => e.Path).ToList());
+        Assert.Equal(["README.txt", "data/account.json", "data/courses.json", "data/records.json", "records.html", "index.html", "manifest.json"],
+            zip.Entries.Select(e => e.Path).ToList());
+        AccountSchemas.AssertValid("export-records", zip.Text("data/records.json"));
         Assert.Equal(2, zip.Manifest["counts"]!["courses"]!.GetValue<int>());
         Assert.Equal(0, zip.Manifest["counts"]!["lectures"]!.GetValue<int>());
         Assert.Equal(0, zip.Manifest["counts"]!["syllabi"]!.GetValue<int>());
@@ -396,9 +428,8 @@ public class AccountExportTests : AccountExportTestBase, IClassFixture<AccountEx
         await SettleAsync();
         Probe.Reset();
         Probe.Watch(a.UserId);
-        var lecture = Guid.NewGuid();
-        Probe.OnList = (_, _, _) => Task.FromResult<IReadOnlyList<ExportItem>>([new ExportItem(ExportItemKind.Lecture, lecture, null, "1", "x", null)]);
-        Probe.OnItem = (_, _, _, _, _) => throw new TimeoutException();
+        await SeedLecturesAsync(a.UserId, await NamedCourseAsync(a.Client, "With a lecture"), 1, 3);
+        Probe.OnItem = (_, _, item, _, _) => item.Kind == ExportItemKind.Lecture ? throw new TimeoutException() : Task.CompletedTask;
         raw = await ExportRawAsync(a.Client);
         Assert.True(raw.Cut);
         Assert.Contains("data/courses.json", Encoding.ASCII.GetString(raw.Body));
@@ -411,28 +442,31 @@ public class AccountExportTests : AccountExportTestBase, IClassFixture<AccountEx
     }
 
     [Fact]
-    public async Task Item_members_become_one_file_per_lecture_and_a_course_item_cannot_have_a_file()
+    public async Task A_failure_before_the_first_byte_is_500_internal_error_with_no_zip_headers()
     {
         var a = await NewActorAsync();
-        var course = Guid.Parse(await NamedCourseAsync(a.Client, "Biology 101"));
         Probe.Watch(a.UserId);
-        var l1 = Guid.Parse("0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f01");
-        var l2 = Guid.Parse("0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f02");
-        Probe.OnList = (_, _, _) => Task.FromResult<IReadOnlyList<ExportItem>>([
-            new ExportItem(ExportItemKind.Lecture, l2, course, "2", "b", null), new ExportItem(ExportItemKind.Lecture, l1, course, "1", "a", null)]);
-        Probe.OnItem = (_, _, item, w, _) =>
-        {
-            if (item.Kind == ExportItemKind.Lecture) w.AddMember("probe", new JsonObject { ["n"] = item.SortKey });
-            return Task.CompletedTask;
-        };
-        var zip = await ExportOkAsync(a.Client);
-        Assert.Equal(["README.txt", "data/account.json", "data/courses.json", $"data/lectures/{l1:D}.json", $"data/lectures/{l2:D}.json", "manifest.json"],
-            zip.Entries.Select(e => e.Path).ToList());
-        Assert.Equal("1", zip.Json($"data/lectures/{l1:D}.json").GetProperty("probe").GetProperty("n").GetString());
-        Assert.Equal(2, zip.Manifest["counts"]!["lectures"]!.GetValue<int>());
+        Probe.OnList = (_, _, _) => throw new InvalidOperationException("listing failed " + a.Email);
+        var before = _fx.Logs.Lines.Count;
+        var res = await a.Client.SendAsync(Export());
+        await AccountSchemas.AssertProblemAsync(res, HttpStatusCode.InternalServerError, "internal_error");
+        Assert.Null(res.Content.Headers.ContentDisposition);
+        Assert.Equal("no-store", res.Headers.CacheControl!.ToString());
+        var lines = _fx.Logs.Lines.Skip(before).ToList();
+        Assert.Contains(lines, l => l.Contains("account.export.failed: failure during listing", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.Contains(a.Email, StringComparison.OrdinalIgnoreCase));
+        await SettleAsync();
+        Probe.Reset();
+        await ExportOkAsync(a.Client); // the slot was given back
+    }
 
-        // a module that adds a member to a course item is a bug: the export fails rather than invent a file
-        Probe.OnItem = (_, _, item, w, _) => { w.AddMember("probe", null); return Task.CompletedTask; };
+    [Fact]
+    public async Task A_module_that_adds_a_json_member_to_a_course_item_fails_the_export_rather_than_invent_a_file()
+    {
+        var a = await NewActorAsync();
+        await NamedCourseAsync(a.Client, "Biology 101");
+        Probe.Watch(a.UserId);
+        Probe.OnItem = (_, _, item, w, _) => { if (item.Kind == ExportItemKind.Course) w.AddMember("probe", null); return Task.CompletedTask; };
         var raw = await ExportRawAsync(a.Client);
         Assert.True(raw.Cut);
         Assert.False(ContainsEndRecordAnywhere(raw.Body));
@@ -680,6 +714,8 @@ public class AccountExportTests : AccountExportTestBase, IClassFixture<AccountEx
         Assert.Equal("script-alert-1-script", ExportLayout.Slug("<script>alert(1)</script>"));
         Assert.Equal("final-fix", ExportLayout.Slug("ﬁnal ﬁx"));
         Assert.Equal(40, ExportLayout.Slug(new string('a', 300)).Length);
+        Assert.Equal(new string('a', 39), ExportLayout.Slug(new string('a', 39) + " b")); // a hyphen would take it to 41 (found in run 2)
+        Assert.Equal("x-abc-gnp-exe-x-img-src-x-onerror-alert", ExportLayout.Slug("../../x abc‮gnp.exe⁦x⁩ \"><img src=x onerror=alert(1)>"));
     }
 }
 
@@ -720,9 +756,8 @@ public class AccountExportTimingTests : AccountExportTestBase, IClassFixture<Acc
     {
         var a = await NewActorAsync();
         _fx.Probe.Watch(a.UserId);
-        var ids = Enumerable.Range(0, 20).Select(_ => Guid.NewGuid()).ToList();
-        _fx.Probe.OnList = (_, _, _) => Task.FromResult<IReadOnlyList<ExportItem>>(ids.Select((id, i) => new ExportItem(ExportItemKind.Lecture, id, null, i.ToString("D3"), null, null)).ToList());
-        _fx.Probe.OnItem = async (_, _, item, w, ct) => { await Task.Delay(400, ct); w.AddMember("probe", item.SortKey); };
+        await SeedLecturesAsync(a.UserId, await NamedCourseAsync(a.Client, "Twenty lectures"), 20, 3);
+        _fx.Probe.OnItem = async (_, _, item, _, ct) => { if (item.Kind == ExportItemKind.Lecture) await Task.Delay(400, ct); };
         var before = _fx.Logs.Lines.Count;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var raw = await ExportRawAsync(a.Client);
@@ -734,18 +769,19 @@ public class AccountExportTimingTests : AccountExportTestBase, IClassFixture<Acc
     }
 
     [Fact]
-    public async Task A_pre_check_that_does_not_answer_within_its_time_cuts_the_connection_before_any_byte()
+    public async Task A_pre_check_that_does_not_answer_within_its_time_is_500_internal_error_and_nothing_is_streamed()
     {
         var a = await NewActorAsync();
         _fx.Probe.Watch(a.UserId);
         _fx.Probe.OnMeasure = async (_, _, ct) => { await Task.Delay(TimeSpan.FromSeconds(3), ct); return ExportMeasure.None; };
         var before = _fx.Logs.Lines.Count;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var raw = await ExportRawAsync(a.Client);
-        Assert.True(raw.Cut);
-        Assert.True(raw.Response is null || raw.Body.Length == 0, "nothing may be sent before the pre-check has answered");
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2.8), $"cut after {sw.Elapsed}, the pre-check limit is 1 s");
-        Assert.Equal("precheck_time/precheck", LastAbortCause(before));
+        var res = await a.Client.SendAsync(Export());
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2.8), $"answered after {sw.Elapsed}, the pre-check limit is 1 s");
+        await AccountSchemas.AssertProblemAsync(res, HttpStatusCode.InternalServerError, "internal_error"); // Lead ruling (run 2): before the first byte, a 500
+        Assert.NotEqual("application/zip", res.Content.Headers.ContentType?.MediaType);
+        Assert.Null(res.Content.Headers.ContentDisposition);
+        Assert.Contains(_fx.Logs.Lines.Skip(before), l => l.Contains("account.export.failed: precheck_time during precheck", StringComparison.Ordinal));
         // and the limiter slot is free again
         await SettleAsync();
         _fx.Probe.Reset();

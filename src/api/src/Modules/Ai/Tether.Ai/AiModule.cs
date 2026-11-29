@@ -33,6 +33,7 @@ public static class AiModule
         var services = builder.Services;
         services.AddSingleton(options);
         services.AddSingleton<MockAiClient>();
+        services.AddScoped<Tether.SharedKernel.Account.IAccountDataExporter, Application.AiAccountExporter>(); // account.v1 section 4
         services.AddSingleton<IAiClient>(sp => sp.GetRequiredService<MockAiClient>());
 
         services.AddDbContext<AiDbContext>((sp, o) => o

@@ -35,8 +35,19 @@ internal sealed class CoursesAccountExporter : IAccountDataExporter
         return items;
     }
 
-    public Task WriteItemAsync(DbTransaction transaction, Guid userId, ExportItem item, IExportItemWriter writer, CancellationToken ct) =>
-        Task.CompletedTask; // the course page's blocks come with the HTML pages (run 2); a course has no JSON file of its own
+    /// <summary>A course has no JSON file of its own; its details are blocks under its heading on the index page.</summary>
+    public async Task WriteItemAsync(DbTransaction transaction, Guid userId, ExportItem item, IExportItemWriter writer, CancellationToken ct)
+    {
+        if (item.Kind != ExportItemKind.Course) return;
+        var rows = await ExportSql.RowsAsync(transaction, "SELECT code, term, instructor, archived_at FROM courses.courses WHERE id = @id AND user_id = @u", userId, item.Id,
+            r => (Code: r.IsDBNull(0) ? null : r.GetString(0), Term: r.IsDBNull(1) ? null : r.GetString(1), Instructor: r.IsDBNull(2) ? null : r.GetString(2),
+                Archived: r.IsDBNull(3) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(3)), ct);
+        var c = rows.Single();
+        if (c.Code is { } code) writer.AddBlock(new ExportBlock.KeyValue("Code", code));
+        if (c.Term is { } term) writer.AddBlock(new ExportBlock.KeyValue("Term", term));
+        if (c.Instructor is { } instructor) writer.AddBlock(new ExportBlock.KeyValue("Instructor", instructor));
+        if (c.Archived is { } at) writer.AddBlock(new ExportBlock.KeyValue("Hidden", "archived on " + Tether.SharedKernel.Text.ExportText.Instant(at)));
+    }
 
     public async Task WriteAccountAsync(DbTransaction transaction, Guid userId, IExportAccountWriter writer, CancellationToken ct)
     {

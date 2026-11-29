@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Tether.Identity.Persistence;
 using Tether.SharedKernel.Account;
+using Tether.SharedKernel.Http;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -21,10 +22,11 @@ namespace Tether.Identity.Account;
 /// <c>data/records.json</c>, and <c>manifest.json</c> last with the size and SHA-256 of every other entry; a flush after every entry and never
 /// more than 10 seconds of work between two flushes (the web proxy drops an upstream silent for 30 seconds).</item>
 /// </list>
-/// Any failure, the budget, the flush-gap watchdog or an erasure ends it by aborting the connection without the end record, whether or not a
-/// byte was sent (so only the codes of section 6 or a cut connection can come back, never a 500). One content-free log line either way.
-/// <para>Run 1 builds the JSON part only; the readable HTML pages and the other modules' exporters are run 2 (the item blocks are collected and
-/// not yet rendered).</para>
+/// Any failure, the budget, the flush-gap watchdog or an erasure ends it: before the first byte with the host's <c>500 internal_error</c>
+/// (Lead ruling for run 2), after it by aborting the connection without the end record. One content-free log line either way.
+/// <para>Entries: README.txt, data/account.json, data/courses.json, then per item its JSON file and its page, then data/records.json,
+/// records.html, index.html (written once every course's blocks are known) and manifest.json. Pages are rendered from the closed block set
+/// only (<see cref="ExportPages"/>).</para>
 /// </summary>
 internal sealed class ExportService(
     IdentityDbContext db, IEnumerable<IAccountDataExporter> exporters, ExportOptions options, ExportAbortRegistry aborts, TimeProvider clock,
@@ -105,7 +107,9 @@ internal sealed class ExportService(
             await archive.AddAsync(ExportLayout.AccountJson, ExportLayout.Bytes(accountJson), ct);
             await AddIfWrittenAsync(archive, ExportLayout.CoursesJson, account.File(ExportAccountFile.Courses), ct);
 
-            // one unit at a time: every module adds its member for the item, the file is written, the next item is loaded
+            // one unit at a time: every module adds its member and its blocks for the item, the item's files are written, the next is loaded
+            var plan = ExportPlan.For(items);
+            var courseBlocks = new Dictionary<Guid, List<(string Module, ExportBlock Block)>>();
             foreach (var item in items)
             {
                 var writer = new ItemWriter(item, "");
@@ -114,16 +118,22 @@ internal sealed class ExportService(
                     writer.For(e.Module);
                     await e.WriteItemAsync(tx, userId, item, writer, ct);
                 }
-                var path = item.Kind switch
-                {
-                    ExportItemKind.Lecture => ExportLayout.LectureJson(item.Id),
-                    ExportItemKind.Syllabus => ExportLayout.SyllabusJson(item.Id),
-                    _ => null, // a course has a folder of pages (run 2), not a JSON file
-                };
-                if (path is not null) await AddIfWrittenAsync(archive, path, writer.Members, ct);
+                if (item.Kind == ExportItemKind.Course) { courseBlocks[item.Id] = writer.Blocks; continue; } // shown on the index page
+                var json = item.Kind == ExportItemKind.Lecture ? ExportLayout.LectureJson(item.Id) : ExportLayout.SyllabusJson(item.Id);
+                await AddIfWrittenAsync(archive, json, writer.Members, ct);
+                var page = plan.PagePath(item);
+                var course = plan.CourseName(item.ParentId);
+                var body = ExportPages.Blocks([new ExportBlock.KeyValue("Course", course),
+                    .. ByModule(writer.Blocks, item.Kind == ExportItemKind.Lecture ? LecturePageOrder : ModuleOrder)]);
+                var title = item.TitleForSlug is { Length: > 0 } t ? t : item.Kind == ExportItemKind.Lecture ? "Untitled lecture" : "Untitled syllabus";
+                await archive.AddAsync(page, Utf8(ExportPages.Page(title, "../../" + ExportLayout.IndexHtml, body)), ct);
             }
 
             await AddIfWrittenAsync(archive, ExportLayout.RecordsJson, account.File(ExportAccountFile.Records), ct);
+            await archive.AddAsync(ExportLayout.RecordsHtml, Utf8(ExportPages.Page("Your records", ExportLayout.IndexHtml,
+                ExportPages.Blocks([new ExportBlock.Paragraph("When your lectures were recorded, which consent versions you agreed to, how much AI was used, and what you did with syllabi and Demo Docs. Every entry is also in data/records.json.")]) +
+                ExportPages.Blocks(ByModule(account.RecordsBlocks, ModuleOrder)))), ct);
+            await archive.AddAsync(ExportLayout.IndexHtml, Utf8(IndexPage(plan, items, courseBlocks, exportedAt)), ct);
 
             var manifest = new JsonObject
             {
@@ -153,8 +163,17 @@ internal sealed class ExportService(
                 : idle.IsCancellationRequested ? "flush_gap"
                 : stage == Stage.PreCheck && ex is OperationCanceledException ? "precheck_time"
                 : "failure";
+            var elapsed = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            if (!http.Response.HasStarted)
+            {
+                // LD (run 2, ruling 1): before the first byte the status can still be chosen, so the answer is the host's 500 internal_error
+                log.LogWarning("account.export.failed: {Cause} during {Stage} after {Elapsed} ms ({ExceptionType}); nothing was streamed",
+                    cause, stage.ToString().ToLowerInvariant(), elapsed, ex.GetType().Name);
+                http.Response.Clear(); // drops the zip headers if they were already set
+                return new ApiProblemResult(StatusCodes.Status500InternalServerError, "internal_error", "Something went wrong on our side.");
+            }
             log.LogWarning("account.export.aborted: {Cause} during {Stage} after {Elapsed} ms ({ExceptionType}); no end record was written",
-                cause, stage.ToString().ToLowerInvariant(), (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, ex.GetType().Name);
+                cause, stage.ToString().ToLowerInvariant(), elapsed, ex.GetType().Name);
             http.Abort();
             return Results.Empty;
         }
@@ -162,6 +181,50 @@ internal sealed class ExportService(
         {
             try { await conn.CloseAsync(); } catch (Exception) { /* the pool discards a broken connection */ }
         }
+    }
+
+    /// <summary>Lecture pages read best as: the lecture, then what AI made, the Demo Docs, and the transcript last.</summary>
+    private static readonly string[] LecturePageOrder = ["lectures", "ai", "docs", "transcript"];
+
+    /// <summary>Blocks grouped by module in <paramref name=order/> (others after, by name), each module's own blocks in their call order.</summary>
+    private static IEnumerable<ExportBlock> ByModule(List<(string Module, ExportBlock Block)> blocks, string[] order) =>
+        blocks.Select((b, i) => (b.Module, b.Block, i))
+            .OrderBy(b => Array.IndexOf(order, b.Module) is var k && k >= 0 ? k : int.MaxValue).ThenBy(b => b.Module, StringComparer.Ordinal).ThenBy(b => b.i)
+            .Select(b => b.Block);
+
+    private static byte[] Utf8(string html) => System.Text.Encoding.UTF8.GetBytes(html);
+
+    private static string IndexPage(ExportPlan plan, List<ExportItem> items, Dictionary<Guid, List<(string Module, ExportBlock Block)>> courseBlocks, DateTimeOffset exportedAt)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append(ExportPages.Blocks([
+            new ExportBlock.Paragraph($"A copy of what Tether keeps about you, made on {Tether.SharedKernel.Text.ExportText.Instant(exportedAt)}. README.txt says what is and is not included."),
+        ]));
+        sb.Append("<p>").Append(ExportPages.Link(ExportLayout.RecordsHtml, "Your records")).Append(": recording times, consent versions, AI use, syllabus and Demo Doc actions.</p>\n");
+        var courses = items.Where(i => i.Kind == ExportItemKind.Course).ToList();
+        if (courses.Count == 0) sb.Append(ExportPages.Blocks([new ExportBlock.Paragraph("You have no courses yet.")]));
+        foreach (var c in courses)
+        {
+            sb.Append(ExportPages.Blocks([new ExportBlock.Heading(2, plan.CourseName(c.Id))]));
+            if (courseBlocks.TryGetValue(c.Id, out var blocks)) sb.Append(ExportPages.Blocks(ByModule(blocks, ModuleOrder)));
+            AppendLinks(sb, plan, items.Where(i => i.Kind == ExportItemKind.Lecture && i.ParentId == c.Id).ToList(), "Lectures", "No lectures.");
+            AppendLinks(sb, plan, items.Where(i => i.Kind == ExportItemKind.Syllabus && i.ParentId == c.Id).ToList(), "Syllabi", null);
+        }
+        var orphans = items.Where(i => i.Kind != ExportItemKind.Course && (i.ParentId is not { } p || !courses.Any(c => c.Id == p))).ToList();
+        if (orphans.Count > 0) AppendLinks(sb, plan, orphans, "Other items", null);
+        return ExportPages.Page("Your Tether data", null, sb.ToString());
+    }
+
+    private static void AppendLinks(System.Text.StringBuilder sb, ExportPlan plan, List<ExportItem> list, string heading, string? none)
+    {
+        if (list.Count == 0) { if (none is not null) sb.Append(ExportPages.Blocks([new ExportBlock.Heading(3, heading), new ExportBlock.Paragraph(none)])); return; }
+        sb.Append(ExportPages.Blocks([new ExportBlock.Heading(3, heading)])).Append("<ul>\n");
+        foreach (var i in list)
+        {
+            var name = i.TitleForSlug is { Length: > 0 } t ? t : i.Kind == ExportItemKind.Lecture ? "Untitled lecture" : "Untitled syllabus";
+            sb.Append("<li>").Append(ExportPages.Link(plan.PagePath(i), i.Date is { } d ? d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + " " + name : name)).Append("</li>\n");
+        }
+        sb.Append("</ul>\n");
     }
 
     private static async Task AddIfWrittenAsync(ExportArchive archive, string path, JsonObject members, CancellationToken ct)

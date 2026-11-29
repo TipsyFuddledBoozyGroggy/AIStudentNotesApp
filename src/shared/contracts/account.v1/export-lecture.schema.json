@@ -124,8 +124,15 @@
           "$ref": "account-common.schema.json#/$defs/uuid"
         },
         "title": {
-          "type": "string",
-          "maxLength": 200
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 200
+            }
+          ]
         },
         "state": {
           "$ref": "#/$defs/lectureState"
@@ -782,14 +789,7 @@
           "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/exportId"
         },
         "notesId": {
-          "oneOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/notesId"
-            }
-          ]
+          "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/notesId"
         },
         "provider": {
           "const": "demo_docs"
@@ -816,14 +816,7 @@
           ]
         },
         "contentDigest": {
-          "oneOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/contentDigest"
-            }
-          ]
+          "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/contentDigest"
         },
         "docId": {
           "oneOf": [

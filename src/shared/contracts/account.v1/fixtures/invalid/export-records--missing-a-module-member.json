@@ -38,8 +38,8 @@
       },
       {
         "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f07",
-        "lectureId": null,
-        "courseId": null,
+        "lectureId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f0c",
+        "courseId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f03",
         "kind": "mic_recording",
         "textVersion": "consent-2026-10.draft",
         "courseAttested": true,
@@ -105,14 +105,14 @@
         "at": "2026-11-29T10:16:30.125Z"
       },
       {
-        "lectureId": null,
+        "lectureId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f0c",
         "exportId": null,
         "action": "doc_deleted",
         "provider": "demo_docs",
         "errorCode": null,
         "notesRevision": null,
-        "blockCount": null,
-        "attempt": null,
+        "blockCount": 0,
+        "attempt": 1,
         "at": "2026-11-29T11:00:00+01:00"
       }
     ]

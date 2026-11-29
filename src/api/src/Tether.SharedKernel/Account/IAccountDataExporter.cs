@@ -53,9 +53,10 @@ public sealed record ExportMeasure(long StoredTextBytes, long LargestLectureTran
 public enum ExportItemKind { Course, Lecture, Syllabus }
 
 /// <summary>
-/// One exportable unit. <paramref name="TitleForSlug"/> is used only to build an ASCII slug (<c>[a-z0-9-]{0,40}</c>); it never becomes a raw
-/// path. <paramref name="SortKey"/> orders items of the same kind inside their parent; <paramref name="Date"/> is the UTC date in a lecture's
-/// file name.
+/// One exportable unit. <paramref name="TitleForSlug"/> builds an ASCII slug (<c>[a-z0-9-]{0,40}</c>) and is shown, encoded, as the item's
+/// name on its page and on the index; it never becomes a raw path. <paramref name="SortKey"/> orders items of the same kind inside their
+/// parent; <paramref name="Date"/> is the UTC date in a lecture's file name. A course has no JSON file; the blocks a module adds for a course
+/// item appear under that course on the index page.
 /// </summary>
 public sealed record ExportItem(ExportItemKind Kind, Guid Id, Guid? ParentId, string SortKey, string? TitleForSlug, DateOnly? Date);
 

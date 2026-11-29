@@ -16,6 +16,7 @@ export-courses.schema.json           data/courses.json
 export-lecture.schema.json           data/lectures/<sessionId>.json: one member per module part (lecture, consent, transcript, ai, docs)
 export-syllabus.schema.json          data/syllabi/<syllabusId>.json: syllabus.v1 syllabus-export, plus canonicalText | canonicalTextRemovedAt, audit
 export-records.schema.json           data/records.json: lecture audit and consent evidence, AI usage, docs audit, syllabus decision audit
+export-text-vectors.json             test vectors for the pages' text rules (not a schema)
 fixtures/valid/  fixtures/invalid/   {schema}--{case}.json; each export file schema has a maximal valid fixture ({schema}--maximal.json)
 ```
 
@@ -25,10 +26,13 @@ they carry the student's own names, titles and text, and never a user id, login-
 cookie or key-ring entry. The export schemas reference `lecture.v1` (citations, catch-up, notes sections), `syllabus.v1` (the syllabus
 export, ids) and `docs.export.v1` (Demo Doc blocks, ids) by their `$id`; a validator must load those folders too.
 
-Build state: the export core writes `data/account.json`, `data/courses.json` and `manifest.json` (run 1). `export-lecture`,
-`export-syllabus` and `export-records` were written with the core, before their exporters (run 2); the archive leaves out a file no
-module has written to, so an archive from run 1 contains no lecture, syllabus or records file.
+Text rules: `export-text-vectors.json` holds the shared test vectors for the pages' text handling (control and bidi format characters
+removed exactly as the web's `plainText` does, then HTML-encoded); `Tether.SharedKernel.Text.ExportText` must reproduce every vector.
+
+Corrected in run 2 against the stored rows (before anything shipped): a lecture title may be null; a Docs export always has its
+`notesId` and `contentDigest`; consent records and events always name their lecture and course, and the docs audit its lecture,
+block count and attempt; a syllabus has at most one of `canonicalText` and `canonicalTextRemovedAt` (neither when no text was kept).
 
 Tests: `src/api/tests/Tether.ContractTests/AccountContractTests.cs` (schemas and fixtures, the document's tables),
-`src/api/tests/Tether.IntegrationTests/AccountErasureTests.cs` and `AccountExportTests.cs` (real responses and real archive entries
-validated against these schemas).
+`src/api/tests/Tether.IntegrationTests/AccountErasureTests.cs`, `AccountExportTests.cs` and `AccountExportModuleTests.cs` (real responses
+and every entry of a maximal seeded archive validated against these schemas, file by file).

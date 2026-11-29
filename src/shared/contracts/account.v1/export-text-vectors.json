@@ -1,0 +1,101 @@
+{
+  "description": "Shared test vectors for the export text rules (account.v1 section 4, C-28). clean = the web plainText() result; html = clean, then HTML-encoded (& < > \" ' + as entities; tab, line feed, carriage return and characters beyond the BMP as numeric references; every other character as itself). Used by Tether.IntegrationTests ExportTextTests against Tether.SharedKernel.Text.ExportText.",
+  "vectors": [
+    {
+      "name": "plain",
+      "input": "Cell division",
+      "clean": "Cell division",
+      "html": "Cell division"
+    },
+    {
+      "name": "script tag",
+      "input": "<script>alert(1)</script>",
+      "clean": "<script>alert(1)</script>",
+      "html": "&lt;script&gt;alert(1)&lt;/script&gt;"
+    },
+    {
+      "name": "javascript url stays text",
+      "input": "javascript:alert(1)",
+      "clean": "javascript:alert(1)",
+      "html": "javascript:alert(1)"
+    },
+    {
+      "name": "https url stays text",
+      "input": "see https://evil.example/x?a=1&b=2",
+      "clean": "see https://evil.example/x?a=1&b=2",
+      "html": "see https://evil.example/x?a=1&amp;b=2"
+    },
+    {
+      "name": "attribute breakout",
+      "input": "\" onmouseover=\"alert(1)",
+      "clean": "\" onmouseover=\"alert(1)",
+      "html": "&quot; onmouseover=&quot;alert(1)"
+    },
+    {
+      "name": "single quote",
+      "input": "it's",
+      "clean": "it's",
+      "html": "it&#x27;s"
+    },
+    {
+      "name": "path traversal title",
+      "input": "../../x",
+      "clean": "../../x",
+      "html": "../../x"
+    },
+    {
+      "name": "right-to-left override",
+      "input": "abc‮gnp.exe",
+      "clean": "abcgnp.exe",
+      "html": "abcgnp.exe"
+    },
+    {
+      "name": "bidi isolates and marks",
+      "input": "⁦a⁩‎b‏c؜d‪e‫f‬g‭h⁧i⁨j",
+      "clean": "abcdefghij",
+      "html": "abcdefghij"
+    },
+    {
+      "name": "c0 controls",
+      "input": "a\u0000b\u0001c\u0007d\be\u000bf\fg\u000eh\u001fi",
+      "clean": "abcdefghi",
+      "html": "abcdefghi"
+    },
+    {
+      "name": "c1 controls and delete",
+      "input": "abcd",
+      "clean": "abcd",
+      "html": "abcd"
+    },
+    {
+      "name": "tab newline and carriage return are kept",
+      "input": "line one\tA\nline two\r\nline three",
+      "clean": "line one\tA\nline two\r\nline three",
+      "html": "line one&#x9;A&#xA;line two&#xD;&#xA;line three"
+    },
+    {
+      "name": "letters beyond ascii are kept",
+      "input": "Statistik für Anfänger, 日本語",
+      "clean": "Statistik für Anfänger, 日本語",
+      "html": "Statistik für Anfänger, 日本語"
+    },
+    {
+      "name": "zero width joiner is kept",
+      "input": "क्‍ष",
+      "clean": "क्‍ष",
+      "html": "क्‍ष"
+    },
+    {
+      "name": "plus and emoji",
+      "input": "a+b 😀",
+      "clean": "a+b 😀",
+      "html": "a&#x2B;b &#x1F600;"
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "clean": "",
+      "html": ""
+    }
+  ]
+}

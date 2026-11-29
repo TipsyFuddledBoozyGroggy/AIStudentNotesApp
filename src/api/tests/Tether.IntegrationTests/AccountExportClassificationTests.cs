@@ -10,43 +10,41 @@ namespace Tether.IntegrationTests;
 /// DISCOVERS every base table of every schema in a freshly migrated database, so a table added later cannot silently miss the export. Each
 /// table is in exactly one of <see cref="Exported"/> (with the module whose exporter writes it) or <see cref="Excluded"/> (with the reason, in
 /// the words the README uses).
-/// <para>Build state (run 1 of 2): the Identity and Courses exporters exist; the tables of Lectures, Transcript, AI, Syllabus and Docs are
-/// classified now and marked <see cref="Run2"/>. The marker is checked, not trusted: a table marked <see cref="Run2"/> is allowed only while
-/// its module has NO exporter registered, and a table not marked must have one. So run 2 cannot register an exporter without flipping its
-/// module's tables, and the pinned list of modules still waiting (<see cref="ModulesWaitingForRun2"/>) must shrink to empty with it: an
-/// empty list is the end state, and a module left in it at the end of run 2 is a visible gap in this file, not a silent one.</para>
+/// <para>Build state: every module's exporter exists (run 2 flipped the last "exporter in run 2" markers). The marker stays checked: a table
+/// marked as waiting is allowed only while its module has NO exporter registered, a table not marked must have one, and the list of modules
+/// still waiting (<see cref="ModulesWaitingForRun2"/>) is pinned to empty, the end state.</para>
 /// </summary>
 public class AccountExportClassificationTests(ApiFactory f) : IClassFixture<ApiFactory>
 {
-    private const bool Run2 = true;
 
-    /// <summary>Modules whose tables are classified as exported but whose exporter comes in run 2. Run 2 empties this.</summary>
-    private static readonly string[] ModulesWaitingForRun2 = ["ai", "docs", "lectures", "syllabus", "transcript"];
+    /// <summary>Modules whose tables are classified as exported but whose exporter was still to come. Empty since run 2: the end state.</summary>
+    private static readonly string[] ModulesWaitingForRun2 = [];
 
     /// <summary>Exported tables: the module that exports each one (its own schema), and whether that exporter is still to come in run 2.</summary>
     private static readonly Dictionary<string, (string Module, bool ExporterInRun2)> Exported = new()
     {
         ["identity.users"] = ("identity", false),                 // data/account.json: name, email, created, provider, school or work flag
         ["courses.courses"] = ("courses", false),                 // data/courses.json, archived ones included
-        ["lectures.lecture_sessions"] = ("lectures", Run2),       // data/lectures/<id>.json lecture
-        ["lectures.session_events"] = ("lectures", Run2),         // lecture.stateHistory (Start, Pause, Resume, Stop and their reasons)
-        ["lectures.consent_records"] = ("lectures", Run2),        // lecture.consent and records.json (versions and times, no text)
-        ["lectures.consent_events"] = ("lectures", Run2),         // the same
-        ["lectures.audit_events"] = ("lectures", Run2),           // records.json lectures.audit
-        ["transcript.transcript_events"] = ("transcript", Run2),  // finals, corrections, gaps in seq order
-        ["ai.summary_revisions"] = ("ai", Run2),                  // every TL;DR revision, Draft and Final
-        ["ai.catch_ups"] = ("ai", Run2),                          // Quick recaps
-        ["ai.lecture_notes"] = ("ai", Run2),                      // notes with citations
-        ["ai.ai_usage"] = ("ai", Run2),                           // records.json ai.usage, without 'reserved' rows
-        ["syllabus.syllabi"] = ("syllabus", Run2),                // data/syllabi/<id>.json (the syllabus.v1 syllabus export)
-        ["syllabus.items"] = ("syllabus", Run2),
-        ["syllabus.unclaimed_dates"] = ("syllabus", Run2),
-        ["syllabus.calendar_events"] = ("syllabus", Run2),        // the mock Demo calendar only
-        ["syllabus.canonical_texts"] = ("syllabus", Run2),        // canonicalText, or canonicalTextRemovedAt once purged
-        ["syllabus.decision_audit"] = ("syllabus", Run2),         // audit (never the content HMAC) and records.json syllabus.audit
-        ["docs.demo_docs"] = ("docs", Run2),                      // lecture.docs.demoDocs
-        ["docs.doc_exports"] = ("docs", Run2),                    // lecture.docs.exports
-        ["docs.audit_events"] = ("docs", Run2),                   // records.json docs.audit
+        ["lectures.lecture_sessions"] = ("lectures", false),       // data/lectures/<id>.json lecture
+        ["lectures.session_events"] = ("lectures", false),         // lecture.stateHistory (Start, Pause, Resume, Stop and their reasons)
+        ["lectures.consent_records"] = ("lectures", false),        // lecture.consent and records.json (versions and times, no text)
+        ["lectures.consent_events"] = ("lectures", false),         // the same
+        ["lectures.audit_events"] = ("lectures", false),           // records.json lectures.audit
+        ["transcript.transcript_events"] = ("transcript", false),  // finals, corrections, gaps in seq order
+        ["ai.summary_revisions"] = ("ai", false),                  // every TL;DR revision, Draft and Final
+        ["ai.catch_ups"] = ("ai", false),                          // Quick recaps
+        ["ai.lecture_notes"] = ("ai", false),                      // notes with citations
+        ["ai.ai_usage"] = ("ai", false),                           // records.json ai.usage, without 'reserved' rows
+        ["syllabus.syllabi"] = ("syllabus", false),                // data/syllabi/<id>.json (the syllabus.v1 syllabus export)
+        ["syllabus.items"] = ("syllabus", false),
+        ["syllabus.unclaimed_dates"] = ("syllabus", false),
+        ["syllabus.calendar_events"] = ("syllabus", false),        // the mock Demo calendar only
+        ["syllabus.canonical_texts"] = ("syllabus", false),        // canonicalText, or canonicalTextRemovedAt once purged
+        ["syllabus.decision_audit"] = ("syllabus", false),         // audit (never the content HMAC) and records.json syllabus.audit
+        ["syllabus.item_alternatives"] = ("syllabus", false),     // a conflicting item's alternative dates, inside the syllabus export's items[].when
+        ["docs.demo_docs"] = ("docs", false),                      // lecture.docs.demoDocs
+        ["docs.doc_exports"] = ("docs", false),                    // lecture.docs.exports
+        ["docs.audit_events"] = ("docs", false),                   // records.json docs.audit
     };
 
     /// <summary>Excluded tables and why (contract section 4 and ADR-021 section 3.1; README.txt says each in plain words).</summary>
@@ -61,7 +59,6 @@ public class AccountExportClassificationTests(ApiFactory f) : IClassFixture<ApiF
         ["transcript.audio_progress"] = "how many milliseconds of audio were accepted: operational state; audio itself is never stored",
         ["ai.global_spend"] = "the monthly AI spending total of the whole service: not about any student",
         ["syllabus.item_proposals"] = "the AI's earlier proposals for an item: the current items and the decisions are exported",
-        ["syllabus.item_alternatives"] = "alternative dates the AI proposed: part of the proposal history, the current items are exported",
         ["syllabus.extraction_jobs"] = "the extraction job queue and its leases: operational state",
         ["syllabus.sync_runs"] = "Demo calendar sync runs: operational bookkeeping; the resulting calendar entries are exported",
         ["syllabus.sync_run_items"] = "per-item results of a Demo calendar sync run: operational bookkeeping",

@@ -146,7 +146,11 @@ application logs for up to 30 days (content-free); files the student downloaded;
   resource, no generated link except relative links between pages; URLs inside text stay plain text. Every AI-made item is labelled
   "made by AI from your transcript".
 - **Included:** as ADR-021 section 3.1, plus `account.json` carries the sign-in provider and `schoolOrWorkAccount` (the stored
-  `hosted_domain_present` flag). AI usage leaves out rows with `outcome = 'reserved'`.
+  `hosted_domain_present` flag). AI usage leaves out rows with `outcome = 'reserved'`. `records.json` also carries the syllabus
+  decision audit, and every consent record and event, including those of lectures and syllabi already deleted (the evidence PO-20aw
+  keeps). (Recorded 2026-11-29 at build.)
+- **Before the first byte** a failure, a pre-check over 10 seconds included, answers `500 internal_error`; only after the first
+  byte is the connection cut. (Lead ruling 2026-11-29 at build.)
 - **Excluded,** listed in plain words in `README.txt`: as ADR-021 section 3.1, plus `identity.oauth_states`,
   `identity.data_protection_keys`, and drafts or settings kept only in a browser. The ZIP never contains a login-session id, ticket hash,
   idempotency hash, cookie, key-ring entry or another user's id. An architecture test fails unless every table is either exported or
@@ -182,7 +186,7 @@ their texts as written there today; the two new codes are marked.
 | `export_too_large` (new) | 413 | "Your data is too large to download in one file." |
 | `unsupported_media_type` | 415 | "Unsupported media type." |
 | `rate_limited` | 429 | "Too many requests. Please slow down." (with `Retry-After`) |
-| `internal_error` | 500 | the host's existing text; erasure only, when the outcome of COMMIT cannot be read back (section 3) |
+| `internal_error` | 500 | the host's existing text; erasure, when the outcome of COMMIT cannot be read back (section 3); export, a failure before the first byte (section 4) |
 
 Between build slices only, `POST /me/export` answers `501 not_implemented` (outside this set). That state is never deployed: the
 account pages ship only together with the export (LD-2026-11-29 (13); review finding AER-06).

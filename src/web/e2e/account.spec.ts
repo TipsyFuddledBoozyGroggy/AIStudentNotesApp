@@ -87,8 +87,6 @@ test.describe("Your data (signed in)", () => {
   test.use({ storageState: stateFor("accountData") });
 
   test("Settings is reached from Preferences > Account; the page passes axe; a copy downloads as a complete ZIP that opens", async ({ page }) => {
-    // The export route answers 501 until the export slice of account.v1 lands (contract section 4); remove this line then.
-    test.fixme(true, "POST /me/export is not built yet (account.v1 export slice)");
     const name = `Export course ${uid()}`;
     const courseId = await newCourse(page, name);
 

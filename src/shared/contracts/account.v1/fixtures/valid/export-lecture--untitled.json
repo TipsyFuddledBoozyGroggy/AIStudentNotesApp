@@ -1,0 +1,36 @@
+{
+  "lecture": {
+    "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f01",
+    "courseId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f02",
+    "title": null,
+    "state": "Active",
+    "startedAt": "2026-11-29T10:15:00Z",
+    "stoppedAt": null,
+    "demoSource": true,
+    "stateHistory": [
+      {
+        "seq": 1,
+        "state": "Active",
+        "reason": null,
+        "occurredAt": "2026-11-29T10:15:00Z"
+      }
+    ]
+  },
+  "consent": {
+    "records": [],
+    "events": []
+  },
+  "transcript": {
+    "events": []
+  },
+  "ai": {
+    "label": "made by AI from your transcript",
+    "summaries": [],
+    "recaps": [],
+    "notes": []
+  },
+  "docs": {
+    "demoDocs": [],
+    "exports": []
+  }
+}

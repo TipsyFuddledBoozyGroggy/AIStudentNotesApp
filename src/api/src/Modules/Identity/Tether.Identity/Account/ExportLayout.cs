@@ -24,6 +24,8 @@ internal static class ExportLayout
     public static string LectureJson(Guid id) => $"data/lectures/{id:D}.json";
     /// <summary>The syllabus.v1 wire id form (<c>syl_</c> + the hyphenated GUID), as the syllabus file's own <c>syllabus.id</c>.</summary>
     public static string SyllabusJson(Guid id) => $"data/syllabi/syl_{id:D}.json";
+    public const string IndexHtml = "index.html";
+    public const string RecordsHtml = "records.html";
 
     public static string FileName(DateTimeOffset exportedAt) =>
         "tether-data-" + exportedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".zip";
@@ -43,10 +45,11 @@ internal static class ExportLayout
             var c = char.ToLowerInvariant(ch);
             if (c is >= 'a' and <= 'z' or >= '0' and <= '9')
             {
-                if (pendingHyphen && sb.Length > 0) sb.Append('-');
+                var hyphen = pendingHyphen && sb.Length > 0;
+                if (sb.Length + (hyphen ? 2 : 1) > 40) break; // never past 40, and never a hyphen as the last character
+                if (hyphen) sb.Append('-');
                 pendingHyphen = false;
                 sb.Append(c);
-                if (sb.Length >= 40) break;
             }
             else if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark) pendingHyphen = true;
         }
@@ -123,7 +126,8 @@ internal sealed class ItemWriter(ExportItem item, string module) : IExportItemWr
 
     public ExportItem Item { get; } = item;
     public JsonObject Members => _members;
-    public List<ExportBlock> Blocks { get; } = [];
+    /// <summary>The page blocks in call order, each with the module that wrote it (pages order them by module, see ExportService).</summary>
+    public List<(string Module, ExportBlock Block)> Blocks { get; } = [];
 
     /// <summary>Which module is writing now (for the "added twice" message only).</summary>
     public void For(string module) => _module = module;
@@ -135,7 +139,7 @@ internal sealed class ItemWriter(ExportItem item, string module) : IExportItemWr
         if (!_members.TryAdd(name, value)) throw new InvalidOperationException($"{_module}: member '{name}' was added twice.");
     }
 
-    public void AddBlock(ExportBlock block) => Blocks.Add(block ?? throw new ArgumentNullException(nameof(block)));
+    public void AddBlock(ExportBlock block) => Blocks.Add((_module, block ?? throw new ArgumentNullException(nameof(block))));
 }
 
 /// <summary>Collects the account-wide members (account.json, courses.json, records.json) and the records page blocks.</summary>
@@ -147,7 +151,7 @@ internal sealed class AccountWriter : IExportAccountWriter
     };
     private string _module = "";
 
-    public List<ExportBlock> RecordsBlocks { get; } = [];
+    public List<(string Module, ExportBlock Block)> RecordsBlocks { get; } = [];
     public JsonObject File(ExportAccountFile file) => _files[file];
     public void For(string module) => _module = module;
 
@@ -156,5 +160,5 @@ internal sealed class AccountWriter : IExportAccountWriter
         if (!_files[file].TryAdd(name, value)) throw new InvalidOperationException($"{_module}: member '{name}' was added twice to {file}.");
     }
 
-    public void AddRecordsBlock(ExportBlock block) => RecordsBlocks.Add(block ?? throw new ArgumentNullException(nameof(block)));
+    public void AddRecordsBlock(ExportBlock block) => RecordsBlocks.Add((_module, block ?? throw new ArgumentNullException(nameof(block))));
 }

@@ -76,10 +76,10 @@
                 "$ref": "account-common.schema.json#/$defs/uuid"
               },
               "lectureId": {
-                "$ref": "#/$defs/nullableUuid"
+                "$ref": "account-common.schema.json#/$defs/uuid"
               },
               "courseId": {
-                "$ref": "#/$defs/nullableUuid"
+                "$ref": "account-common.schema.json#/$defs/uuid"
               },
               "kind": {
                 "const": "mic_recording"
@@ -117,7 +117,7 @@
                 "$ref": "account-common.schema.json#/$defs/uuid"
               },
               "lectureId": {
-                "$ref": "#/$defs/nullableUuid"
+                "$ref": "account-common.schema.json#/$defs/uuid"
               },
               "kind": {
                 "enum": [
@@ -266,7 +266,7 @@
             ],
             "properties": {
               "lectureId": {
-                "$ref": "#/$defs/nullableUuid"
+                "$ref": "account-common.schema.json#/$defs/uuid"
               },
               "exportId": {
                 "oneOf": [
@@ -313,26 +313,12 @@
                 ]
               },
               "blockCount": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "type": "integer",
-                    "minimum": 0
-                  }
-                ]
+                "type": "integer",
+                "minimum": 0
               },
               "attempt": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                ]
+                "type": "integer",
+                "minimum": 1
               },
               "at": {
                 "$ref": "account-common.schema.json#/$defs/instant"
