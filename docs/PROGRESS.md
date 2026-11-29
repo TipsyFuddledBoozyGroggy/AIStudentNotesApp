@@ -311,4 +311,34 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
   - "Try again later. Nothing was changed."
 - **Not run:** a real screen reader or phone; real Google re-sign-in; the 10-minute window by clock (tested by setting `created_at`).
 
-**Next:** the export backend (ZIP pump, per-item exporters in each module, the export file schemas, the in-flight and per-hour limits, HTML pages). Then unmark the download test, run QA again, merge to main, and the PO decides on a deploy.
+**Built: the export half (same branch; f2e2ac1, 76f39b6, 252f4ab):**
+- **Endpoint.** `POST /me/export` streams a ZIP of JSON plus readable HTML pages from one snapshot, through an async pump, with the manifest last. It has its limits (a bucket, in-flight and per-hour), a size pre-check (`export_too_large`), and an erasure aborts it.
+- **Exporters.** One per module, each owner-scoped and measured; every table is exported or excluded with a reason (test).
+- **Pages.** Encoded on the server, with the CSP meta tag first, relative links only, and provenance labels: AI only on AI output, one origin line per syllabus item.
+- **Review (Fable): ship after fixes.** 2 MEDIUM: memory at the caps, and the provenance labels. 11 LOW. All 13 fixed.
+- **Memory at all caps,** in a 512 MiB / 0.25 CPU container: peak working set 273 to 279 MiB, about 60 s, ZIP 172 MiB.
+- **Typical size.** A synthetic semester (40 one-hour lectures) is a 4 MB ZIP, made in under a second on the local stack.
+- **QA: PASS WITH ISSUES** (`docs/qa/account-export-qa.md`). 4 LOW, below.
+  - .NET 3,206 passed, 1 skipped (opt-in caps).
+  - Vitest 3,716 passed.
+  - Playwright 31 passed, 1 skipped.
+  - Break attempts held: Origin and Fetch Metadata, limits, export while recording, erasure during a 100 MB export (the stream dies with no end record), no cross-user data, no identifying log line.
+  - 4 real archives checked by hand.
+- **CI** is green on 252f4ab, the secret scan included (58990b9 allow-listed made-up fixture values, scoped as before).
+- **Register:** 44 account.v1 rows in all, none open above LOW. 377 findings, 157 unresolved.
+
+**Open, all LOW (QA-AX):**
+- 01: the abort reason is logged as `client_gone`.
+- 02: "Status: read" wording.
+- 03: recap bullets shown as one paragraph.
+- 04: two at-cap exports at once on the hosted replica are unmeasured.
+
+**Not run:** screen readers and a human read of the pages (G3, G4); real Google re-sign-in; anything in Azure.
+
+**Next:**
+1. The PO's go/no-go on merging PR #33 to main and on a deploy (access stays invited; the PO approves the run).
+2. After a deploy, live checks with the PO's OK:
+   - export and delete on a throwaway invited account;
+   - the 10-minute rule through real Google;
+   - QA-AX-04 on the hosted replica.
+3. Then others can be invited (PO-20ax).

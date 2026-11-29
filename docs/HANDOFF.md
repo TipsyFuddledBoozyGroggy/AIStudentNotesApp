@@ -16,7 +16,7 @@ Local development never needs Azure. The hosted trial is described in `infra/REA
 
 - The MVP lecture slice and the syllabus slice are built and tested, on stand-in providers only (replay "Demo source", mock AI, mock extractor, Demo calendar, Demo Doc). Plan and status per part: `docs/DEVELOPMENT_ROADMAP.md`.
 - Finish backlog (`docs/product/finish-backlog.md`, PO-20cc): items 1 to 3 are done. The rest was paused when the PO made a cloud proof of concept the priority (PO-20cf).
-- Azure: a trial environment has run since 2026-11-26. ADR-022 (invite-only Google sign-in, API in Production) was deployed in Run A on 2026-11-27. Since Run B' on 2026-11-28 the site is public and invite-only, with only the PO invited. The GLS-01 fix (a sign-in start budget per visitor) was deployed and verified live on 2026-11-28. Next: export-all and delete-account before anyone else is invited (`docs/PROGRESS.md` iteration 14, "Next").
+- Azure: a trial environment has run since 2026-11-26. ADR-022 (invite-only Google sign-in, API in Production) was deployed in Run A on 2026-11-27. Since Run B' on 2026-11-28 the site is public and invite-only, with only the PO invited. The GLS-01 fix (a sign-in start budget per visitor) was deployed and verified live on 2026-11-28. Export-all and delete-account are built, reviewed and QA'd on PR #33 (branch `feat/account-export-delete`), not merged or deployed. Next: the PO's merge and deploy decision, then live checks, before anyone else is invited (`docs/PROGRESS.md` iteration 14, "Next").
 - `main` CI is green. Dependabot PRs may show red (version bumps, not merged).
 - Open findings: `docs/security/findings-register.md`. Since PO-20ch they no longer block the go-live, but they are still fixed where possible.
 
