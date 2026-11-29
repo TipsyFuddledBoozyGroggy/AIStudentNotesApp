@@ -8,7 +8,8 @@ const auth = vi.hoisted(() => ({
   user: { id: "u1", email: "alice@dev.local", displayName: "Alice" } as { id: string; email: string; displayName: string } | null,
   signOut: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/courses/c1", useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+const nav = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/courses/c1", useRouter: () => ({ replace: vi.fn(), push: nav.push }) }));
 vi.mock("./AuthProvider", () => ({ useAuth: () => ({ ...auth, refresh: vi.fn() }) }));
 
 import { AppShell, templateFor } from "./AppShell";
@@ -129,6 +130,29 @@ describe("AppShell header tabs and templates (redesign-round2 slice 1, PO-17)", 
     expect(within(panel).getByText("Signed in as Alice.")).toBeInTheDocument();
   });
 
+  it("Preferences > Account links to Settings as 'Your data' (ADR-021 section 7); following it closes the panel; the header bar is unchanged", async () => {
+    const user = userEvent.setup();
+    const { container } = mount();
+    await user.click(screen.getByRole("button", { name: "Preferences" }));
+    const panel = screen.getByRole("region", { name: "Preferences" });
+    const link = within(panel).getByRole("link", { name: "Your data" });
+    expect(link).toHaveAttribute("href", "/settings");
+    expect(link).toHaveClass("min-h-[44px]"); // a 44px target, like the other standalone links
+    expect(within(screen.getByRole("banner")).queryByRole("link", { name: /your data|settings/i })).toBeNull();
+    expect(await axeViolations(container)).toEqual([]);
+    link.addEventListener("click", (e) => e.preventDefault()); // jsdom has no navigation
+    await user.click(link);
+    expect(screen.queryByRole("region", { name: "Preferences" })).toBeNull();
+  });
+
+  it("signed out: Preferences has no Account area and no link to Settings", async () => {
+    auth.status = "unauthenticated";
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Preferences" }));
+    expect(within(screen.getByRole("region", { name: "Preferences" })).queryByRole("link", { name: "Your data" })).toBeNull();
+  });
+
   it("main carries the page template from the route", () => {
     expect(screen.queryByRole("main")).toBeNull();
     mount();
@@ -142,6 +166,8 @@ describe("AppShell header tabs and templates (redesign-round2 slice 1, PO-17)", 
     expect(templateFor("/courses/abc/lecture")).toBe("sheet");
     expect(templateFor("/lectures/ses_1")).toBe("sheet");
     expect(templateFor("/signin")).toBe("auth");
+    expect(templateFor("/settings")).toBe("desk");
+    expect(templateFor("/deleted")).toBe("auth"); // the public page after Delete everything
     expect(templateFor("/dev/ui-kit")).toBe("plain");
   });
 });
@@ -161,6 +187,21 @@ describe("AppShell command palette (slice 7)", () => {
     expect(button).toHaveFocus();
     await user.keyboard("{Control>}k{/Control}");
     expect(screen.getByRole("dialog", { name: "Search or jump" })).toBeInTheDocument();
+  });
+
+  it("offers 'Your data' as a place, found by 'settings', 'download' or 'delete'; choosing it opens /settings", async () => {
+    const user = userEvent.setup();
+    nav.push.mockClear();
+    mount();
+    await user.click(screen.getByRole("button", { name: "Search or jump" }));
+    const dialog = screen.getByRole("dialog", { name: "Search or jump" });
+    for (const word of ["settings", "download", "delete"]) {
+      await user.clear(within(dialog).getByRole("combobox"));
+      await user.type(within(dialog).getByRole("combobox"), word);
+      expect([word, within(dialog).getAllByRole("option").map((o) => o.textContent).some((t) => t?.includes("Your data"))]).toEqual([word, true]);
+    }
+    await user.click(within(dialog).getByRole("option", { name: /Your data/ }));
+    expect(nav.push).toHaveBeenCalledWith("/settings");
   });
 
   it("Ctrl+K does nothing while a live lecture screen is mounted", async () => {

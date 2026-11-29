@@ -1,0 +1,396 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tether.invalid/account.v1/account-problem.schema.json",
+  "title": "account.v1 problem",
+  "description": "RFC 9457 ProblemDetails as the host writes them (src/api/src/Tether.SharedKernel/Http/ApiProblem.cs) with the closed code set of contract section 6, in the order of that table. internal_error (500) is the host's own, for erasure only when the outcome of COMMIT cannot be read back. title is the fixed text for the code; detail, when present, is the same fixed text (a problem written by the host pipeline, such as csrf_failed, rate_limited, unauthenticated or method_not_allowed, carries no detail). Never exception text, an email, a name, a title, an id or any student text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "title",
+    "status",
+    "code",
+    "traceId"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "pattern": "^https://errors\\.tether\\.invalid/[a-z_]+(?![\\s\\S])"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "status": {
+      "type": "integer",
+      "minimum": 400,
+      "maximum": 599
+    },
+    "detail": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "code": {
+      "type": "string",
+      "enum": [
+        "validation_failed",
+        "unauthenticated",
+        "csrf_failed",
+        "reauth_required",
+        "method_not_allowed",
+        "invalid_state",
+        "concurrency_conflict",
+        "payload_too_large",
+        "export_too_large",
+        "unsupported_media_type",
+        "rate_limited",
+        "internal_error"
+      ]
+    },
+    "traceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "validation_failed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/validation_failed"
+          },
+          "status": {
+            "const": 400
+          },
+          "title": {
+            "const": "The request was invalid."
+          },
+          "detail": {
+            "const": "The request was invalid."
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "unauthenticated"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/unauthenticated"
+          },
+          "status": {
+            "const": 401
+          },
+          "title": {
+            "const": "Please sign in."
+          },
+          "detail": {
+            "const": "Please sign in."
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "csrf_failed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/csrf_failed"
+          },
+          "status": {
+            "const": 403
+          },
+          "title": {
+            "const": "Request origin was not accepted."
+          },
+          "detail": {
+            "const": "Request origin was not accepted."
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "reauth_required"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/reauth_required"
+          },
+          "status": {
+            "const": 403
+          },
+          "title": {
+            "const": "Sign in again to continue."
+          },
+          "detail": {
+            "const": "Sign in again to continue."
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "method_not_allowed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/method_not_allowed"
+          },
+          "status": {
+            "const": 405
+          },
+          "title": {
+            "const": "Method not allowed."
+          },
+          "detail": {
+            "const": "Method not allowed."
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "invalid_state"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/invalid_state"
+          },
+          "status": {
+            "const": 409
+          },
+          "title": {
+            "const": "This action is not available in the session's current state."
+          },
+          "detail": {
+            "const": "This action is not available in the session's current state."
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "concurrency_conflict"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/concurrency_conflict"
+          },
+          "status": {
+            "const": 409
+          },
+          "title": {
+            "const": "The resource was changed by another request."
+          },
+          "detail": {
+            "const": "The resource was changed by another request."
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "payload_too_large"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/payload_too_large"
+          },
+          "status": {
+            "const": 413
+          },
+          "title": {
+            "const": "The request body is too large."
+          },
+          "detail": {
+            "const": "The request body is too large."
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "export_too_large"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/export_too_large"
+          },
+          "status": {
+            "const": 413
+          },
+          "title": {
+            "const": "Your data is too large to download in one file."
+          },
+          "detail": {
+            "const": "Your data is too large to download in one file."
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "unsupported_media_type"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/unsupported_media_type"
+          },
+          "status": {
+            "const": 415
+          },
+          "title": {
+            "const": "Unsupported media type."
+          },
+          "detail": {
+            "const": "Unsupported media type."
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "rate_limited"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/rate_limited"
+          },
+          "status": {
+            "const": 429
+          },
+          "title": {
+            "const": "Too many requests. Please slow down."
+          },
+          "detail": {
+            "const": "Too many requests. Please slow down."
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "internal_error"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "https://errors.tether.invalid/internal_error"
+          },
+          "status": {
+            "const": 500
+          },
+          "title": {
+            "const": "Something went wrong on our side."
+          },
+          "detail": {
+            "const": "Something went wrong on our side."
+          }
+        }
+      }
+    }
+  ]
+}

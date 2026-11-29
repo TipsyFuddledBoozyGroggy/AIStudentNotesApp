@@ -36,6 +36,10 @@ export const USERS = {
   // must not be able to open the first one's Demo Doc (F23).
   docsExport: `e2e-docs-export-${id}@dev.local`,
   docsOther: `e2e-docs-other-${id}@dev.local`,
+  // account.v1 (account.spec.ts): one user that downloads its data and is blocked by a live lecture, and one that deletes
+  // itself. Its own user each: the erase user's account is gone afterwards, and the export limit is per user.
+  accountData: `e2e-account-data-${id}@dev.local`,
+  accountErase: `e2e-account-erase-${id}@dev.local`,
 } as const;
 export const authFile = (email: string) => path.join(AUTH_DIR, `${email}.json`);
 export const stateFor = (k: keyof typeof USERS) => authFile(USERS[k]);

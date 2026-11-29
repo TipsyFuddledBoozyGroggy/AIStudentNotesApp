@@ -57,6 +57,7 @@ public static class IdentityModule
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
         services.AddScoped<IAuthSessionValidator, AuthSessionValidator>();
+        Account.AccountArea.AddServices(services, config); // account.v1: data controls, export, erasure
         services.AddDbContext<IdentityDbContext>((sp, o) => o
             .UseNpgsql(cs, n => n.MigrationsHistoryTable("__ef_migrations_history", IdentityDbContext.Schema))
             .AddInterceptors(sp.GetRequiredService<OwnershipSaveChangesInterceptor>()));
@@ -123,6 +124,7 @@ public static class IdentityModule
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder api, IServiceProvider services)
     {
         IdentityEndpoints.Map(api, services.GetRequiredService<IdentityOptions>());
+        Account.AccountArea.Map(api, services);
         return api;
     }
 
@@ -135,6 +137,9 @@ public static class IdentityModule
 
     /// <summary>The sign-in buckets' configuration keys (with the RateLimiting: prefix) and shipped defaults, for the host's N-05 warning.</summary>
     public static IReadOnlyList<(string Key, int Default)> SignInRateLimitDefaults => SignInLimiter.Defaults;
+
+    /// <summary>The account.v1 buckets (contract section 5): configuration keys with the RateLimiting: prefix and shipped defaults, for the same check.</summary>
+    public static IReadOnlyList<(string Key, int Default)> AccountRateLimitDefaults => Account.AccountArea.RateLimitDefaults;
 
     public static async Task MigrateIdentityAsync(this IServiceProvider services, CancellationToken ct = default)
     {

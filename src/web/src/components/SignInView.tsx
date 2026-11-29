@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, type AuthMethods } from "@/lib/api";
-import { takeReturnPath, stampReturnPath, useAuth } from "./AuthProvider";
+import { takeReturnPath, useAuth } from "./AuthProvider";
+import { startGoogleSignIn, type SignInStartProblem } from "./signInStart";
 
 /** auth.v1 callback outcomes (docs/API_CONTRACTS_AUTH.md section 4). Anything else is treated as provider_unavailable. */
 export type SignInOutcome =
@@ -15,8 +16,6 @@ export type SignInOutcome =
   | "state_invalid"
   | "provider_unavailable"
   | "rate_limited";
-
-const GOOGLE_AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth?";
 
 /**
  * DRAFT copy (go-live stories S1 items 4 to 6; UX review pending). Calm, one idea per sentence, no blame, says what did and did not happen.
@@ -37,6 +36,16 @@ export const OUTCOME_COPY: Record<Exclude<SignInOutcome, "signed_in">, { title: 
   provider_unavailable: { title: "Sign-in did not work", body: "Sign-in did not work this time. Nothing was changed. Try again in a moment." },
   rate_limited: { title: "Too many tries", body: "There were many sign-in tries in a short time. Wait a minute, then try again." },
 };
+
+/**
+ * The line for a sign-in start that did not leave for Google. Shared with "Sign in with Google again to continue" on the
+ * settings page (account.v1 section 3), so both places say the same thing.
+ */
+export function signInStartProblemText(problem: SignInStartProblem): string {
+  if (problem === "rate_limited") return OUTCOME_COPY.rate_limited.body;
+  if (problem === "network") return "We can't reach Tether. Check your connection, then try again.";
+  return OUTCOME_COPY.provider_unavailable.body;
+}
 
 const KNOWN = new Set<string>(["signed_in", ...Object.keys(OUTCOME_COPY)]);
 
@@ -109,21 +118,11 @@ export function SignInView({ navigate = (url: string) => window.location.assign(
   async function startGoogle() {
     setGoogleBusy(true);
     setStartError(null);
-    try {
-      stampReturnPath();
-      const { authorizationUrl } = await api.startGoogleSignIn();
-      if (!authorizationUrl.startsWith(GOOGLE_AUTHORIZE)) throw new Error("unexpected sign-in address");
-      navigate(authorizationUrl);
-    } catch (err) {
-      setStartError(
-        err instanceof ApiError && err.status === 429
-          ? OUTCOME_COPY.rate_limited.body
-          : err instanceof ApiError && err.isNetwork
-            ? "We can't reach Tether. Check your connection, then try again."
-            : OUTCOME_COPY.provider_unavailable.body,
-      );
-      setGoogleBusy(false);
-    }
+    // The start itself (return path, the address check, leaving) is shared with the settings page: signInStart.ts.
+    const problem = await startGoogleSignIn({ api, navigate });
+    if (problem === null) return; // leaving for Google: the button stays busy
+    setStartError(signInStartProblemText(problem));
+    setGoogleBusy(false);
   }
 
   const message = outcome && outcome !== "signed_in" ? OUTCOME_COPY[outcome] : null;

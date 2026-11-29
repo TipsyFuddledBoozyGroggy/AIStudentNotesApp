@@ -3,6 +3,8 @@ import type { Course, CreateCourseInput, UserProfile } from "@/lib/api/types";
 // In-memory fake backend state, used only by MSW handlers (dev + tests).
 interface State {
   signedInEmail: string | null;
+  /** When the mock login session was made (ms). account.v1 "recent sign-in" counts from here. Absent in older saved state. */
+  signedInAt?: number | null;
   coursesByEmail: Record<string, Course[]>;
 }
 
@@ -41,11 +43,36 @@ export function seedCourses(email: string, courses: Course[]): void {
 
 export function signIn(email: string): void {
   state.signedInEmail = email;
+  state.signedInAt = Date.now();
   save();
 }
 export function signOut(): void {
   state.signedInEmail = null;
+  state.signedInAt = null;
   save();
+}
+
+/** account.v1: seconds since the mock sign-in; a session saved before this field existed counts as old. */
+export function sessionAgeSeconds(): number {
+  return typeof state.signedInAt === "number" ? Math.max(0, Math.floor((Date.now() - state.signedInAt) / 1000)) : Number.MAX_SAFE_INTEGER;
+}
+
+/** Tests and the dev mock: make the current mock session look `seconds` old. */
+export function ageSession(seconds: number): void {
+  if (state.signedInEmail === null) return;
+  state.signedInAt = Date.now() - seconds * 1000;
+  save();
+}
+
+/** account.v1 POST /me/erasure in the mock: the signed-in user's courses go and the session ends. Returns the email. */
+export function eraseCurrentUser(): string | null {
+  const email = state.signedInEmail;
+  if (email === null) return null;
+  delete state.coursesByEmail[email];
+  state.signedInEmail = null;
+  state.signedInAt = null;
+  save();
+  return email;
 }
 
 export function currentUser(): UserProfile | null {

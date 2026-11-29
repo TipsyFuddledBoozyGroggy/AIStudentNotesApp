@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tether.invalid/account.v1/account-data-controls.schema.json",
+  "title": "GET /api/v1/me/data-controls (200)",
+  "description": "What the Your data page needs to decide what to show (contract section 2). recentSignIn is by the server clock from identity.sessions.created_at; the client counts down from secondsLeft and never compares clocks. secondsLeft is 0 whenever fresh is false. liveLecture is the caller's Active or Paused lecture. googleCopiesPossible is the constant false until a real Google export ships.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["recentSignIn", "liveLecture", "googleCopiesPossible"],
+  "properties": {
+    "recentSignIn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fresh", "secondsLeft", "windowSeconds"],
+      "properties": {
+        "fresh": { "type": "boolean" },
+        "secondsLeft": { "type": "integer", "minimum": 0, "maximum": 600 },
+        "windowSeconds": { "const": 600 }
+      },
+      "if": { "properties": { "fresh": { "const": false } } },
+      "then": { "properties": { "secondsLeft": { "const": 0 } } }
+    },
+    "liveLecture": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sessionId"],
+          "properties": { "sessionId": { "$ref": "account-common.schema.json#/$defs/uuid" } }
+        }
+      ]
+    },
+    "googleCopiesPossible": { "const": false }
+  }
+}

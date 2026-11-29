@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { accountHandlers } from "./accountHandlers";
 import * as db from "./db";
 import { finalSummaryFor, notesHandlers } from "./notesHandlers";
 import { syllabusHandlers } from "./syllabusHandlers";
@@ -139,4 +140,7 @@ export const handlers = [
 
   // docs.export.v1 (item 3, Demo Doc mock only): see docsHandlers.ts.
   ...docsHandlers,
+
+  // account.v1 (export all, delete everything; mock only): see accountHandlers.ts.
+  ...accountHandlers,
 ];

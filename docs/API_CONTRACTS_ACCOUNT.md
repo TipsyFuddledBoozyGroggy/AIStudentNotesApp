@@ -75,7 +75,9 @@ transaction also ends when the request is aborted. So the server has committed o
 5. Commit. On deadlock, serialization failure or lock timeout: roll back and retry, at most 4 retries with jitter and within the
    deadline, then `409 concurrency_conflict`. Nothing was deleted, the session is still valid, and a retry is safe. A foreign-key
    failure at commit is not expected at `READ COMMITTED`: it is logged as a content-free error, answered `409 concurrency_conflict`
-   (nothing was deleted) and not retried.
+   (nothing was deleted) and not retried. If COMMIT gets no answer, the server reads the user row back: gone means `200`, present
+   means `409 concurrency_conflict`; if it still cannot tell, it answers the host's `500 internal_error`, which the web treats as no
+   answer (section 3, client rules). (Recorded 2026-11-29 at build.)
 
 **Evidence guard.** The five content-free evidence tables (`lectures.consent_records`, `consent_events`, `audit_events`;
 `syllabus.decision_audit`, `creation_counters`) get `FOREIGN KEY (user_id) REFERENCES identity.users (id) DEFERRABLE INITIALLY
@@ -88,7 +90,10 @@ a database seeded with such orphan rows. Tests that delete a user by raw SQL run
 **After commit, best effort, never throws, and writes nothing to the database:** the revocation observers for every collected
 login-session id (hub and audio connections on every device close with 4401); AI scope cut-offs for the user's lectures and syllabi;
 syllabus job cancellation; abort of an export of this user in flight; one content-free log line `account.erasure.completed` with
-counts, duration and `subjectHmac` (HMAC-SHA256 under the derived key `erasure-ledger` of the old user id, never the id itself). The
+counts, duration and `subjectHmac` (HMAC-SHA256 under the derived key `erasure-ledger.v1` of the old user id, never the id itself;
+the label is versioned like every other derived-key label; the input is the id as lower-case hyphenated text in UTF-8 and the
+output lower-case hex; corrected 2026-11-29 at build). It can be recomputed only with the same `Security:RootSecret`; the restore step
+that uses it is written with the operator script of PO-20cl (4). The
 `subjectHmac` serves only to re-erase an account after a database restore; it plays no part in sign-in.
 
 **Afterwards:** nothing about the account is left in Tether's database. Rows may remain only in `ai.global_spend` (the monthly total,
@@ -107,11 +112,14 @@ application logs for up to 30 days (content-free); files the student downloaded;
   Before leaving, the web stores the return path `/settings?step=confirm` (auth.v1 section 4) and the current user id. On return it
   opens the confirm step only if `GET /me` gives the same user id and `recentSignIn.fresh` is true; otherwise it shows step 1. Where
   `GET /auth/methods` reports Google off and dev login on (Development only), the same button calls dev login for the current account.
-- After `200`: clear every `tether.*` key in `localStorage` and `sessionStorage`, then show the public deleted page.
+- After `200`: clear every Tether key in `localStorage` and `sessionStorage` (the `tether.*` prefix and the older key
+  `cc.courseDraft.v1`, the course-form draft; `cc.mockdb.*` is the mock layer's store, not product data), then show the public
+  deleted page. (Corrected 2026-11-29 during the web build and its review: the first text named only `tether.*`.)
 - A network error, a timeout and any 5xx (the web proxy answers a plain-text 500 after 30 seconds of upstream silence) all count as
   "no answer". After no answer, wait until 20 seconds have passed since the request was sent, then call `GET /me` once: `401` means the
-  account was deleted (show the deleted page); `200` means nothing was deleted. If that call also gets no answer, show the existing
-  "could not confirm" line (`src/web/src/components/deleteFlow.ts`), never "nothing was deleted". A `401` to the erasure request itself
+  account was deleted (show the deleted page); `200` means nothing was deleted. If that call also gets no answer, show a "could not
+  confirm" line (a new DRAFT line; corrected 2026-11-29: the first text pointed at a line in `deleteFlow.ts` that does not exist),
+  never "nothing was deleted". A `401` to the erasure request itself
   on a first attempt, with no unanswered attempt before it, means signed out, never deleted.
 
 ## 4. Export: `POST /me/export`
@@ -174,6 +182,10 @@ their texts as written there today; the two new codes are marked.
 | `export_too_large` (new) | 413 | "Your data is too large to download in one file." |
 | `unsupported_media_type` | 415 | "Unsupported media type." |
 | `rate_limited` | 429 | "Too many requests. Please slow down." (with `Retry-After`) |
+| `internal_error` | 500 | the host's existing text; erasure only, when the outcome of COMMIT cannot be read back (section 3) |
+
+Between build slices only, `POST /me/export` answers `501 not_implemented` (outside this set). That state is never deployed: the
+account pages ship only together with the export (LD-2026-11-29 (13); review finding AER-06).
 
 ## 7. Schemas: `src/shared/contracts/account.v1/`
 

@@ -115,6 +115,8 @@ var reversalPermits = limits.GetValue("ConsentReversalPermitPerMinute", 600);
     ("AudioTicketPermitPerMinute", limits.GetValue("AudioTicketPermitPerMinute", 6), 6),
     // ADR-022 sign-in buckets (their own limiter in the Identity module; listed here for the same N-05 warning).
     .. IdentityModule.SignInRateLimitDefaults.Select(d => (d.Key["RateLimiting:".Length..], limits.GetValue(d.Key["RateLimiting:".Length..], d.Default), d.Default)),
+    // account.v1 section 5: the erasure and export buckets (their own per-user buckets, never the write or consent-reversal ones).
+    .. IdentityModule.AccountRateLimitDefaults.Select(d => (d.Key["RateLimiting:".Length..], limits.GetValue(d.Key["RateLimiting:".Length..], d.Default), d.Default)),
 ];
 foreach (var p in permitDefaults)
     if (p.Value <= 0) throw new InvalidOperationException($"RateLimiting:{p.Key} must be a positive number (was {p.Value}).");

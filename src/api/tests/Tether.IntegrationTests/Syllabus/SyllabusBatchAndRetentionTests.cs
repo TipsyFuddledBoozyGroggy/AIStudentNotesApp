@@ -268,19 +268,23 @@ public class SyllabusBatchAndRetentionTests(ApiFactory factory) : SyllabusTestBa
         foreach (var t in new[] { "syllabi", "canonical_texts", "items", "calendar_events", "unclaimed_dates" }) Assert.Equal(0, await F.ScalarAsync($"select count(*) from syllabus.{t} where user_id = '{a.UserId}'"));
         Assert.Equal(0, await F.ScalarAsync($"select count(*) from syllabus.idempotency_keys where user_id = '{a.UserId}'"));
 
-        // account deletion: courses, syllabi and tombstones go with the user; only the evidence remains until purge_evidence
+        // account deletion: courses, syllabi and tombstones go with the user; the evidence goes only with purge_evidence in the same transaction
         var b = await NewActorAsync(); var bc = await CourseAsync(b.Client);
         var key = NewKey();
         var created = await (await b.Client.SendAsync(Req(HttpMethod.Post, $"{Api}/courses/{bc}/syllabi", Paste(Clean), key))).BodyAsync();
         await WaitDoneAsync(b.Client, created.GetProperty("id").GetString()!);
         await b.Client.SendAsync(Req(HttpMethod.Delete, $"{Api}/syllabi/{created.GetProperty("id").GetString()}"));   // leaves a tombstone without a course
         Assert.Equal(1, await F.ScalarAsync($"select count(*) from syllabus.idempotency_keys where user_id = '{b.UserId}'"));
-        await F.ExecAsync($"delete from identity.users where id = '{b.UserId}'");
+        Assert.True(await F.ScalarAsync($"select count(*) from syllabus.decision_audit where user_id = '{b.UserId}'") > 0);
+        // account.v1 section 3 (evidence guard, S004): a user delete that skips the purge fails at commit and changes nothing
+        var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => F.ExecAsync($"delete from identity.users where id = '{b.UserId}'"));
+        Assert.Equal(Npgsql.PostgresErrorCodes.ForeignKeyViolation, refused.SqlState);
+        Assert.Equal(1, await F.ScalarAsync($"select count(*) from syllabus.idempotency_keys where user_id = '{b.UserId}'"));
+        await F.EraseUserBySqlAsync(b.UserId);
         Assert.Equal(0, await F.ScalarAsync($"select count(*) from syllabus.idempotency_keys where user_id = '{b.UserId}'"));
         Assert.Equal(0, await F.ScalarAsync($"select count(*) from syllabus.syllabi where user_id = '{b.UserId}'"));
-        Assert.True(await F.ScalarAsync($"select count(*) from syllabus.decision_audit where user_id = '{b.UserId}'") > 0);
-        await F.ExecAsync($"select syllabus.purge_evidence('{b.UserId}')");
         Assert.Equal(0, await F.ScalarAsync($"select count(*) from syllabus.decision_audit where user_id = '{b.UserId}'"));
+        Assert.Equal(0, await F.ScalarAsync($"select count(*) from syllabus.creation_counters where user_id = '{b.UserId}'"));
     }
 
     [Fact]

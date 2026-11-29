@@ -64,21 +64,24 @@ public class LectureB15Tests(ApiFactory factory) : LectureTestBase(factory), ICl
     }
 
     [Fact]
-    public async Task Deleting_a_user_removes_their_sessions_and_children_only_and_keeps_evidence_until_the_purge_path_runs()
+    public async Task Deleting_a_user_removes_their_sessions_and_children_only_and_the_evidence_only_together_with_the_purge_path()
     {
         var (gone, _, goneSession) = await LiveAsync();
         var (kept, _, keptSession) = await LiveAsync();
         await PostAsync(gone.Client, $"/sessions/{goneSession}/audio-ticket");
-
-        await F.ExecAsync($"delete from identity.users where id = '{gone.UserId}'");
-
-        Assert.Equal(0, await ChildCountsAsync(gone.UserId.ToString(), goneSession));
-        Assert.True(await ChildCountsAsync(kept.UserId.ToString(), keptSession) >= 3);
         Assert.Equal(1, await CountAsync("consent_records", $"user_id = '{gone.UserId}'"));
         Assert.True(await CountAsync("audit_events", $"user_id = '{gone.UserId}'") >= 1);
 
-        // The one explicit purge path (retention / erasure), and only for the named user.
-        await F.ExecAsync($"select lectures.purge_evidence('{gone.UserId}')");
+        // account.v1 section 3 (evidence guard, M011): the evidence keys are checked at commit, so a user delete that skips the purge fails
+        // and changes nothing. Before M011 it committed and left the evidence behind with no user (this test then purged it separately).
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => F.ExecAsync($"delete from identity.users where id = '{gone.UserId}'"));
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, refused.SqlState);
+        Assert.True(await ChildCountsAsync(gone.UserId.ToString(), goneSession) >= 3);
+
+        // The one explicit purge path, in the same transaction as the delete, and only for the named user.
+        await F.EraseUserBySqlAsync(gone.UserId);
+        Assert.Equal(0, await ChildCountsAsync(gone.UserId.ToString(), goneSession));
+        Assert.True(await ChildCountsAsync(kept.UserId.ToString(), keptSession) >= 3);
         Assert.Equal(0, await CountAsync("consent_records", $"user_id = '{gone.UserId}'"));
         Assert.Equal(0, await CountAsync("consent_events", $"user_id = '{gone.UserId}'"));
         Assert.Equal(0, await CountAsync("audit_events", $"user_id = '{gone.UserId}'"));

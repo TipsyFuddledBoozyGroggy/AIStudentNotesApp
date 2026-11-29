@@ -68,6 +68,18 @@ export function resetDocsMock(): void {
   clock = Date.parse("2026-11-06T10:00:00Z");
 }
 
+/** account.v1 erasure in the mock: every Demo Doc, export record and seeded lecture of one mock user. */
+export function removeDocsFor(owner: string): void {
+  for (const [id, s] of [...sessions]) {
+    if (s.owner !== owner) continue;
+    sessions.delete(id);
+    targets.delete(id); // targets are keyed by the lecture's id
+  }
+  for (const [id, d] of [...docs]) if (d.owner === owner) docs.delete(id);
+  for (const [id, e] of [...exportsById]) if (e.owner === owner) exportsById.delete(id);
+  for (const k of [...keys.keys()]) if (k.startsWith(`${owner}\n`)) keys.delete(k);
+}
+
 export function seedDocsSession(seed: DocsSessionSeed): void {
   sessions.set(seed.sessionId, {
     state: "Stopped",

@@ -226,9 +226,14 @@ public class PersistenceTests(ApiFactory factory) : IClassFixture<ApiFactory>
         [
             ("fk_ai_usage_user_id", "ai", "identity", "c"),
             ("fk_audio_progress_session_user", "transcript", "lectures", "c"),
+            ("fk_audit_events_user_id", "lectures", "identity", "a"), // account.v1 evidence guard (M011): DEFERRABLE INITIALLY DEFERRED, NO ACTION, never a cascade
             ("fk_calendar_events_course_user", "syllabus", "courses", "c"),
             ("fk_catch_ups_session_user", "ai", "lectures", "c"),
+            ("fk_consent_events_user_id", "lectures", "identity", "a"), // evidence guard (M011)
+            ("fk_consent_records_user_id", "lectures", "identity", "a"), // evidence guard (M011)
             ("fk_courses_user_id", "courses", "identity", "c"),
+            ("fk_creation_counters_user_id", "syllabus", "identity", "a"), // evidence guard (S004)
+            ("fk_decision_audit_user_id", "syllabus", "identity", "a"), // evidence guard (S004)
             ("fk_demo_docs_session_user", "docs", "lectures", "c"), // item 3 (D001): the Demo Doc export, composite (session_id, user_id), cascade with the lecture
             ("fk_doc_exports_session_user", "docs", "lectures", "c"),
             ("fk_doc_targets_session_user", "docs", "lectures", "c"),
@@ -242,6 +247,59 @@ public class PersistenceTests(ApiFactory factory) : IClassFixture<ApiFactory>
             ("fk_syllabi_course_user", "syllabus", "courses", "c"),
             ("fk_transcript_events_session_user", "transcript", "lectures", "c"),
         ], found);
+    }
+
+    /// <summary>
+    /// Tables with a <c>user_id</c> that may have no foreign key path to identity.users, each with its reason. Empty on purpose: since the
+    /// account.v1 evidence guard (M011, S004) every such table has one, so account erasure can neither miss its rows nor leave them behind.
+    /// </summary>
+    private static readonly Dictionary<string, string> UserIdWithoutKeyPath = new();
+
+    [Fact]
+    public async Task Every_table_with_a_user_id_has_a_foreign_key_path_on_that_column_to_identity_users_or_is_allow_listed()
+    {
+        // AER-11: a new table with a bare user_id (how the five evidence tables started) fails here even when no fixture fills it.
+        _ = factory.CreateClient();
+        await using var conn = new NpgsqlConnection(factory.ConnectionString);
+        await conn.OpenAsync();
+        var withUserId = new List<string>();
+        await using (var cmd = new NpgsqlCommand("""
+            select c.table_schema || '.' || c.table_name from information_schema.columns c
+            join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
+            where c.column_name = 'user_id' and c.table_schema not in ('pg_catalog', 'information_schema') order by 1
+            """, conn))
+        await using (var r = await cmd.ExecuteReaderAsync())
+            while (await r.ReadAsync()) withUserId.Add(r.GetString(0));
+        // every foreign key whose local columns include user_id, with the referenced table and the column user_id maps to there
+        var edges = new List<(string From, string To, string ToColumn)>();
+        await using (var cmd = new NpgsqlCommand("""
+            select ns.nspname || '.' || cl.relname, rns.nspname || '.' || rc.relname, ra.attname
+            from pg_constraint con
+            join pg_class cl on cl.oid = con.conrelid join pg_namespace ns on ns.oid = cl.relnamespace
+            join pg_class rc on rc.oid = con.confrelid join pg_namespace rns on rns.oid = rc.relnamespace
+            cross join lateral unnest(con.conkey, con.confkey) as k(l, r)
+            join pg_attribute la on la.attrelid = con.conrelid and la.attnum = k.l
+            join pg_attribute ra on ra.attrelid = con.confrelid and ra.attnum = k.r
+            where con.contype = 'f' and la.attname = 'user_id'
+            """, conn))
+        await using (var r = await cmd.ExecuteReaderAsync())
+            while (await r.ReadAsync()) edges.Add((r.GetString(0), r.GetString(1), r.GetString(2)));
+
+        // reaches(t): a key maps t.user_id to identity.users.id, or to the user_id of a table that reaches (a composite (id, user_id) key)
+        var reaches = new HashSet<string>(edges.Where(e => e.To == "identity.users" && e.ToColumn == "id").Select(e => e.From));
+        for (var grew = true; grew;)
+        {
+            grew = false;
+            foreach (var e in edges.Where(e => e.ToColumn == "user_id" && reaches.Contains(e.To)))
+                grew |= reaches.Add(e.From);
+        }
+        Assert.True(withUserId.Count >= 30, $"only {withUserId.Count} tables with user_id were found; the check would be vacuous");
+        var missing = withUserId.Where(t => !reaches.Contains(t) && !UserIdWithoutKeyPath.ContainsKey(t)).ToList();
+        Assert.True(missing.Count == 0, "tables whose user_id has no foreign key path to identity.users (add a key, or allow-list with a reason): " + string.Join(", ", missing));
+        Assert.All(UserIdWithoutKeyPath.Keys, t => Assert.Contains(t, withUserId)); // no stale allow-list entry
+        // control: the five evidence tables reach identity.users directly (account.v1 evidence guard)
+        foreach (var t in new[] { "lectures.audit_events", "lectures.consent_events", "lectures.consent_records", "syllabus.decision_audit", "syllabus.creation_counters" })
+            Assert.Contains(edges, e => e.From == t && e.To == "identity.users" && e.ToColumn == "id");
     }
 
     [Fact]
@@ -259,7 +317,7 @@ public class PersistenceTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var gone = await UserAsync(); var kept = await UserAsync();
         await using (var ctx = Ctx(gone)) { ctx.Courses.Add(NewCourse("g1")); ctx.Courses.Add(NewCourse("g2")); await ctx.SaveChangesAsync(); }
         await using (var ctx = Ctx(kept)) { ctx.Courses.Add(NewCourse("k1")); await ctx.SaveChangesAsync(); }
-        await factory.ExecAsync($"delete from identity.users where id = '{gone}'");
+        await factory.EraseUserBySqlAsync(gone); // the cascade plus both evidence purges in one transaction (account.v1 section 3)
         Assert.Equal(0, await factory.ScalarAsync($"select count(*) from courses.courses where user_id = '{gone}'"));
         Assert.Equal(1, await factory.ScalarAsync($"select count(*) from courses.courses where user_id = '{kept}'"));
     }

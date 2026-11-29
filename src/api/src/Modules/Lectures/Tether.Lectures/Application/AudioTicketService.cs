@@ -4,6 +4,7 @@ using Tether.Lectures.Contracts;
 using Tether.Lectures.Domain;
 using Tether.Lectures.Persistence;
 using Tether.SharedKernel;
+using Tether.SharedKernel.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Tether.Lectures.Application;
@@ -63,7 +64,18 @@ internal sealed class AudioTicketService(LecturesDbContext db, ICurrentUser curr
             if (!recent)
             {
                 db.AuditEvents.Add(new AuditEvent { Id = Ids.New(), SessionId = auditSession, Action = AuditActions.TicketRejected, OccurredAt = now });
-                await db.SaveChangesAsync(ct);
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (Exception ex) when (PgErrors.IsForeignKeyViolation(ex))
+                {
+                    // account.v1 evidence guard (M011): the account was erased after this socket was opened, so there is no user to audit
+                    // against. The ticket still fails the same way (4401); the refused audit row is not written. Any exception type (AER-05):
+                    // with more than one pending change EF opens a transaction and the deferred key fails at its COMMIT as a bare
+                    // PostgresException, not a DbUpdateException.
+                    db.ChangeTracker.Clear();
+                }
             }
         }
         return ok;

@@ -100,8 +100,7 @@ public class DocsExportPersistenceTests(DocsFactory factory) : DocsExportTestBas
         await ExportOnceAsync(kept);
         Assert.True(await DocRowsAsync("audit_events", gone.A.UserId) >= 2);
 
-        // there is no account-deletion API yet (finish-backlog item 11); the database cascade is the erasure path (PO-20aw), as in DeletionAndExportSweepTests
-        await F.ExecAsync($"delete from identity.users where id = '{gone.A.UserId}'");
+        await F.EraseUserBySqlAsync(gone.A.UserId); // the cascade plus both evidence purges in one transaction (account.v1 section 3); the endpoint path is in AccountErasureTests
         foreach (var t in new[] { "demo_docs", "doc_exports", "doc_targets", "idempotency_keys", "audit_events" })
             Assert.Equal(0, await DocRowsAsync(t, gone.A.UserId));
         Assert.Equal(1, await DocRowsAsync("audit_events", kept.A.UserId));

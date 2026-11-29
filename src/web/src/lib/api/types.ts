@@ -23,6 +23,25 @@ export interface GoogleSignInStart {
   expiresAt: string;
 }
 
+/**
+ * account.v1 GET /me/data-controls (docs/API_CONTRACTS_ACCOUNT.md section 2). The client counts down from `secondsLeft`;
+ * it never turns it into a clock time to compare with the server's.
+ */
+export interface AccountDataControls {
+  recentSignIn: { fresh: boolean; secondsLeft: number; windowSeconds: number };
+  /** The caller's lecture in state Active or Paused, if any. Its page is `/lectures/{sessionId}`. */
+  liveLecture: { sessionId: string } | null;
+  /** The constant false until a real Google export ships; it drives the conditional "What stays" line. */
+  googleCopiesPossible: boolean;
+}
+
+/** account.v1 POST /me/export (200): the archive as this browser received it. The caller checks that it is complete. */
+export interface AccountExportFile {
+  blob: Blob;
+  /** The server's `tether-data-YYYY-MM-DD.zip` when the header has exactly that shape, else `tether-data.zip`. */
+  fileName: string;
+}
+
 export interface Course {
   id: string;
   name: string;

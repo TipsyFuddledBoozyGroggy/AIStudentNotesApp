@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api as defaultApi, type ApiClient, type LectureSessionDto } from "@/lib/api";
 import { syllabusApi as defaultSyllabusApi, type SyllabusApi } from "@/lib/syllabus/client";
 import type { Syllabus } from "@/lib/syllabus/types";
+import { SETTINGS_COPY } from "./account/copy";
 import { COURSE_DELETE_COPY as C, DELETE_PROBLEM_COPY as P } from "./deleteCopy";
 import { runDelete } from "./deleteFlow";
 import { useAnnouncer } from "./lecture/Announcer";
@@ -152,6 +154,13 @@ export function CourseDelete({ courseId, onDeleted, api = defaultApi, syllabi = 
             <p className="font-semibold">{outside}</p>
           </div>
         ) : null}
+        {/* The way to Settings > Your data, named as ADR-021 section 7 names it ("Your data"; review AWR-11a): the link
+            only opens that page, so its text names the place and promises no action. */}
+        <p className="mt-2">
+          <Link href="/settings" className="link inline-flex min-h-[44px] items-center">
+            {SETTINGS_COPY.section}
+          </Link>
+        </p>
       </div>
       <ConfirmDialog
         open={open}

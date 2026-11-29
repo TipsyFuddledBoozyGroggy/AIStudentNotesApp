@@ -512,45 +512,88 @@ public class DeletionAndExportSweepTests(ApiFactory factory) : NotesTestBase(fac
             Assert.DoesNotContain(alice.Canary.ToLowerInvariant(), (await theirs.Content.ReadAsStringAsync()).ToLowerInvariant());
         }
         // Documented gap, not a pass: no route exports a lecture, transcript or notes as a file. These probes must stay 404 until one is built (then this test must be extended).
-        foreach (var p in new[] { $"{Api}/sessions/{alice.Session}/export", $"{Api}/sessions/{alice.Session}/notes/export", $"{Api}/me/export", $"{Api}/export" })
+        foreach (var p in new[] { $"{Api}/sessions/{alice.Session}/export", $"{Api}/sessions/{alice.Session}/notes/export", $"{Api}/export" })
             Assert.Equal(HttpStatusCode.NotFound, (await alice.A.Client.GetAsync(p)).StatusCode);
+        // account.v1: the account export is POST /me/export (the export slice builds its body); a GET there is 405 for a signed-in caller
+        await (await alice.A.Client.GetAsync($"{Api}/me/export")).AssertProblemAsync(HttpStatusCode.MethodNotAllowed, "method_not_allowed");
     }
 
-    // ================================================================ (5) account-level erasure (database path) and schema invariants
+    // ================================================================ (5) account erasure through POST /me/erasure (account.v1 section 8) and schema invariants
+
+    /// <summary>The Demo Doc export of a stopped lecture with Ready notes (docs.export.v1: preview, then confirm "create"). Returns the doc id (32 hex).</summary>
+    private async Task<string> DemoDocAsync(Full s)
+    {
+        var notesId = (await (await s.A.Client.GetAsync($"{Api}/sessions/{s.Session}/notes")).BodyAsync()).GetProperty("notesId").GetString()!;
+        var preview = await s.A.Client.SendAsync(Req(HttpMethod.Post, $"{Api}/sessions/{s.Session}/docs-export/preview", new { notesId }));
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var p = await preview.BodyAsync();
+        var body = new Dictionary<string, object?>
+        {
+            ["notesId"] = notesId, ["contentDigest"] = p.GetProperty("contentDigest").GetString(), ["mode"] = "create",
+            ["expectedExistingVersion"] = null, ["expectedExistingDocId"] = null,
+            ["confirm"] = new Dictionary<string, object?> { ["provider"] = "demo_docs", ["acknowledgedDemo"] = true },
+        };
+        var confirmed = await s.A.Client.SendAsync(Req(HttpMethod.Post, $"{Api}/sessions/{s.Session}/docs-export", body, "k" + Guid.NewGuid().ToString("N")));
+        Assert.True(confirmed.StatusCode == HttpStatusCode.OK, "demo doc export setup: " + confirmed.StatusCode);
+        var docId = (await confirmed.BodyAsync()).GetProperty("docRef").GetProperty("docId").GetString()!;
+        return docId[(docId.IndexOf('_') + 1)..];
+    }
+
+    private static readonly string[] DocsTablesPopulated = ["docs.demo_docs", "docs.doc_exports", "docs.doc_targets", "docs.idempotency_keys", "docs.audit_events"];
+
+    /// <summary>The three tables contract section 3 allows to hold rows after an erasure (none may mention the user).</summary>
+    internal static readonly Dictionary<string, string> ErasureSurvivorTables = new()
+    {
+        ["ai.global_spend"] = "The monthly AI spend total: no user column, no user in it (the $5 cap is not refunded).",
+        ["identity.oauth_states"] = "Google sign-ins in flight: hashes and times, no user link; each start deletes old rows.",
+        ["identity.data_protection_keys"] = "The cookie key ring, shared by every user and never touched by erasure.",
+    };
 
     [Fact]
-    public async Task Erasing_a_user_leaves_nothing_in_any_table_once_the_two_evidence_purge_paths_have_run_and_touches_no_other_user()
+    public async Task Erasing_an_account_through_the_endpoint_leaves_nothing_about_the_user_in_any_table_and_leaves_the_other_user_identical()
     {
         var a = await FullSessionAsync();
-        var aSyl = await SyllabusAsync(a.A, a.Course);                                    // second course for the syllabus keeps shapes simple
+        var aSyl = await SyllabusAsync(a.A, a.Course);                                    // the same course keeps shapes simple
         var aLive = await LiveFullAsync(a.A);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(a.A.Client, $"/sessions/{aLive.Session}/stop")).StatusCode); // erasure is refused while live
+        var aDoc = await DemoDocAsync(a);
         var b = await FullSessionAsync();
         var bSyl = await SyllabusAsync(b.A, b.Course);
-        var mine = Needles([a.A.UserId, a.Session, a.Course, aSyl.N, aLive.Session, .. await ItemIdsAsync(aSyl.N)]);
-        var bobs = Needles(b.A.UserId, b.Session, b.Course, bSyl.N);
-        await AssertPopulatedAsync("user setup", Needles(a.A.UserId), [.. SessionTablesPopulated, .. SyllabusTablesPopulated, "courses.courses", "identity.sessions", "identity.users"]);
-        var bobBefore = await DataSweep.HitsAsync(F, bobs);
+        var bDoc = await DemoDocAsync(b);
+        var mine = Needles([a.A.UserId, a.Session, a.Course, aSyl.N, aLive.Session, aDoc, .. await ItemIdsAsync(aSyl.N)]);
+        var bobs = Needles(b.A.UserId, b.Session, b.Course, bSyl.N, bDoc);
+        await AssertPopulatedAsync("user setup", Needles(a.A.UserId),
+            [.. SessionTablesPopulated, .. SyllabusTablesPopulated, .. DocsTablesPopulated, "courses.courses", "identity.sessions", "identity.users", "syllabus.creation_counters"]);
+        // exact, parameterised needles (the regex-only needles above cannot carry them): email, display name and external subject
+        var me = await (await a.A.Client.GetAsync($"{Api}/me")).BodyAsync();
+        var subject = await F.TextAsync($"select external_subject from identity.users where id = '{a.A.UserId}'");
+        string[] exact = [a.A.Email, me.GetProperty("displayName").GetString()!, subject!];
+        Assert.All(exact, v => Assert.False(string.IsNullOrWhiteSpace(v)));
+        var exactBefore = await DataSweep.ExactHitsAsync(F, exact);
+        Assert.True(exactBefore.ContainsKey("identity.users"), "negative control: the exact sweep must find the user row before the erasure");
+        var bobBefore = await DataSweep.DigestAsync(F, bobs);
+        Assert.Contains("docs.demo_docs", bobBefore.Keys);
 
-        // There is no account-deletion API yet (reported as a gap); the database cascade is the only erasure path, so that is what is checked.
-        await F.ExecAsync($"delete from identity.users where id = '{a.A.UserId}'");
-        var mid = new Dictionary<string, string>(SessionSurvivors.Where(k => k.Key != "ai.ai_usage")) { ["syllabus.decision_audit"] = CourseExtra["syllabus.decision_audit"], ["syllabus.creation_counters"] = "Per-user daily creation quota counter (user, day, count); content free; no FK to the user by design (never refunded); removed by syllabus.purge_evidence, which this test then requires to empty it." };
-        await AssertSweptAsync("user delete, before the evidence purge", mine, mid);
-        Assert.Equal(0, await F.ScalarAsync($"select count(*) from ai.ai_usage where user_id = '{a.A.UserId}'"));
-        await AssertNoCanaryAnywhereAsync(a.Canary, aSyl.Canary, aLive.Canary);
+        var res = await a.A.Client.PostAsync($"{Api}/me/erasure", new StringContent("""{"confirm":{"deleteEverything":true}}""", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal("deleted", (await res.BodyAsync()).GetProperty("state").GetString());
 
-        await F.ExecAsync($"select lectures.purge_evidence('{a.A.UserId}')");
-        await F.ExecAsync($"select syllabus.purge_evidence('{a.A.UserId}')");
         var left = await DataSweep.HitsAsync(F, mine);
-        Assert.True(left.Count == 0, "after the cascade and both purge paths NOTHING may mention the user, their sessions, course or syllabus: " + string.Join(", ", left.Select(h => h.Key + " x" + h.Value)));
-        Assert.Equal(bobBefore, await DataSweep.HitsAsync(F, bobs));
+        Assert.True(left.Count == 0, "after the erasure NOTHING may mention the user, their sessions, courses, syllabus or Demo Doc: " + string.Join(", ", left.Select(h => h.Key + " x" + h.Value)));
+        var exactLeft = await DataSweep.ExactHitsAsync(F, exact);
+        Assert.True(exactLeft.Count == 0, "the email, display name or subject is still stored in: " + string.Join(", ", exactLeft.Select(h => h.Key + " x" + h.Value)));
+        await AssertNoCanaryAnywhereAsync(a.Canary, aSyl.Canary, aLive.Canary);
+        // the other user's rows are identical, column for column
+        Assert.Equal(bobBefore, await DataSweep.DigestAsync(F, bobs));
         Assert.Equal(HttpStatusCode.OK, (await b.A.Client.GetAsync($"{Api}/sessions/{b.Session}/notes")).StatusCode);
+        await (await a.A.Client.GetAsync($"{Api}/me")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
     }
 
     [Fact]
     public async Task The_sweep_covers_every_schema_and_table_and_no_table_stores_a_secret_in_a_column_named_like_one()
     {
         var tables = await DataSweep.TablesAsync(F);
-        foreach (var schema in new[] { "ai", "courses", "identity", "lectures", "syllabus", "transcript" })
+        foreach (var schema in new[] { "ai", "courses", "docs", "identity", "lectures", "syllabus", "transcript" })
             Assert.Contains(tables, t => t.StartsWith(schema + ".", StringComparison.Ordinal));
         Assert.True(tables.Count >= 25, "discovery found only " + tables.Count + " tables; the sweep would be vacuous");
         // a Google/integration schema must not exist on the mock stack; when it does, this test must grow token-ciphertext and disconnect checks (PO-15c, SEC-027)
@@ -641,5 +684,45 @@ internal static class DataSweep
             if (count > 0) hits[t] = count;
         }
         return hits;
+    }
+
+    /// <summary>
+    /// table -> rows whose whole-row text contains any of <paramref name="values"/> (case-insensitive), with the values sent as PARAMETERS, so
+    /// an email, a display name or an external subject can be searched for (the regex guard of <see cref="HitsAsync"/> cannot carry them).
+    /// </summary>
+    public static async Task<Dictionary<string, long>> ExactHitsAsync(ApiFactory f, string[] values)
+    {
+        var hits = new Dictionary<string, long>();
+        await using var conn = new Npgsql.NpgsqlConnection(f.ConnectionString);
+        await conn.OpenAsync();
+        foreach (var t in await TablesAsync(f))
+        {
+            var (s, n) = (t[..t.IndexOf('.')], t[(t.IndexOf('.') + 1)..]);
+            await using var cmd = new Npgsql.NpgsqlCommand($"select count(*) from \"{s}\".\"{n}\" x where position(lower(@v) in lower(x::text)) > 0", conn);
+            var p = cmd.Parameters.Add("v", NpgsqlTypes.NpgsqlDbType.Text);
+            long count = 0;
+            foreach (var v in values)
+            {
+                p.Value = v;
+                count += Convert.ToInt64(await cmd.ExecuteScalarAsync());
+            }
+            if (count > 0) hits[t] = count;
+        }
+        return hits;
+    }
+
+    /// <summary>table -> "count:md5 of the matching rows' text in a stable order", for "identical before and after" (not only the same count).</summary>
+    public static async Task<Dictionary<string, string>> DigestAsync(ApiFactory f, string[] needles)
+    {
+        foreach (var n in needles) Assert.Matches(new Regex("^[a-z0-9-]+$"), n);   // never interpolate anything else into SQL
+        var any = "array[" + string.Join(",", needles.Select(n => $"'%{n}%'")) + "]";
+        var digests = new Dictionary<string, string>();
+        foreach (var t in await TablesAsync(f))
+        {
+            var (s, n) = (t[..t.IndexOf('.')], t[(t.IndexOf('.') + 1)..]);
+            var d = await f.TextAsync($"select count(*)::text || ':' || coalesce(md5(string_agg(x::text, '|' order by x::text)), '') from \"{s}\".\"{n}\" x where lower(x::text) like any ({any})");
+            if (!d!.StartsWith("0:", StringComparison.Ordinal)) digests[t] = d;
+        }
+        return digests;
     }
 }

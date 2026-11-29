@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tether.invalid/account.v1/account-erasure-response.schema.json",
+  "title": "POST /api/v1/me/erasure (200)",
+  "description": "The account is deleted and the session cookie is expired in the same response (contract section 3). There is no deleting state: erasure is one transaction.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["state"],
+  "properties": { "state": { "const": "deleted" } }
+}

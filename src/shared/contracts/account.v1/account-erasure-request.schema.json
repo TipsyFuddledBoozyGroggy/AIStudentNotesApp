@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tether.invalid/account.v1/account-erasure-request.schema.json",
+  "title": "POST /api/v1/me/erasure (body)",
+  "description": "The server-enforced confirmation (contract section 2): exactly this shape, the JSON literal true. Anything else (false, the string \"true\", an extra member, an empty object, a duplicate member) is 400 validation_failed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["confirm"],
+  "properties": {
+    "confirm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deleteEverything"],
+      "properties": { "deleteEverything": { "const": true } }
+    }
+  }
+}
