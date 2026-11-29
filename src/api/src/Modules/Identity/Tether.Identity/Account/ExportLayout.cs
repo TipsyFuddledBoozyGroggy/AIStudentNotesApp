@@ -37,7 +37,9 @@ internal static class ExportLayout
     public static string Slug(string? title)
     {
         if (string.IsNullOrEmpty(title)) return "";
-        var decomposed = title.Normalize(NormalizationForm.FormKD);
+        string decomposed;
+        try { decomposed = title.Normalize(NormalizationForm.FormKD); }
+        catch (ArgumentException) { return ""; } // AXR-07: text that cannot be normalised (an unpaired surrogate) gives the empty slug, not a failed export
         var sb = new StringBuilder(40);
         var pendingHyphen = false;
         foreach (var ch in decomposed)
@@ -66,6 +68,9 @@ internal static class ExportLayout
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
     };
 
+    /// <summary>The same rules for the JSON written straight into an entry.</summary>
+    public static readonly JsonWriterOptions Writer = new() { Indented = true, Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
+
     public static byte[] Bytes(JsonNode node) => Encoding.UTF8.GetBytes(node.ToJsonString(Json) + "\n");
 
     /// <summary>
@@ -84,8 +89,11 @@ internal static class ExportLayout
             "A copy of what Tether keeps about you, made when you asked for it. Making it did not change or delete anything in Tether.",
             "",
             "HOW TO OPEN IT",
-            "Open index.html in a web browser to read your courses and lectures. The folder \"data\" holds the same information as JSON files,",
-            "for other programs. manifest.json is always the last file: it lists every other file with its size and its SHA-256 check value.",
+            "Open index.html in a web browser to read your courses and lectures. The folder \"data\" holds everything as JSON files, for other",
+            "programs, including details the pages leave out: earlier versions of each summary and of your notes, the key terms, the text of",
+            "your Demo Docs, each time AI was used with its model and prompt version, and every field of your syllabi.",
+            "Times are in UTC (Coordinated Universal Time), which may differ from your local time.",
+            "manifest.json is always the last file: it lists every other file with its size and its SHA-256 check value.",
             "If manifest.json is missing, the download did not finish. Download it again.",
             "",
             "WHAT IS INCLUDED",
@@ -93,8 +101,9 @@ internal static class ExportLayout
             "- Your courses, including hidden (archived) ones.",
             "- Each lecture: its title and times, your recording consent (which version you agreed to and when, not the text itself), and the",
             "  transcript with its corrections and the gaps where no audio was heard.",
-            "- What AI made from your transcripts: summaries, Quick recaps and notes. Each one is marked \"made by AI from your transcript\" and",
-            "  shows which parts of the transcript it came from.",
+            "- What AI made from your transcripts: summaries, Quick recaps and notes. Each one is marked \"made by AI from your transcript\",",
+            "  or says that the Demo stand-in made it or that it is lines copied from your transcript, and shows which parts of the",
+            "  transcript it came from.",
             "- Your syllabi: the items and dates, your decisions, the text Tether read (or the date the 180-day rule removed it), and the",
             "  Demo calendar entries.",
             "- Your Demo Docs, and each time you exported notes to one.",
@@ -116,49 +125,4 @@ internal static class ExportLayout
         };
         return Encoding.ASCII.GetBytes(string.Join("\r\n", lines));
     }
-}
-
-/// <summary>Collects one item's JSON members and page blocks (Identity encodes; modules pass plain values).</summary>
-internal sealed class ItemWriter(ExportItem item, string module) : IExportItemWriter
-{
-    private readonly JsonObject _members = new();
-    private string _module = module;
-
-    public ExportItem Item { get; } = item;
-    public JsonObject Members => _members;
-    /// <summary>The page blocks in call order, each with the module that wrote it (pages order them by module, see ExportService).</summary>
-    public List<(string Module, ExportBlock Block)> Blocks { get; } = [];
-
-    /// <summary>Which module is writing now (for the "added twice" message only).</summary>
-    public void For(string module) => _module = module;
-
-    public void AddMember(string name, JsonNode? value)
-    {
-        if (Item.Kind == ExportItemKind.Course)
-            throw new InvalidOperationException($"{_module}: a course has no JSON file of its own (layout {ExportLayout.Format}); write account-wide members instead.");
-        if (!_members.TryAdd(name, value)) throw new InvalidOperationException($"{_module}: member '{name}' was added twice.");
-    }
-
-    public void AddBlock(ExportBlock block) => Blocks.Add((_module, block ?? throw new ArgumentNullException(nameof(block))));
-}
-
-/// <summary>Collects the account-wide members (account.json, courses.json, records.json) and the records page blocks.</summary>
-internal sealed class AccountWriter : IExportAccountWriter
-{
-    private readonly Dictionary<ExportAccountFile, JsonObject> _files = new()
-    {
-        [ExportAccountFile.Account] = new JsonObject(), [ExportAccountFile.Courses] = new JsonObject(), [ExportAccountFile.Records] = new JsonObject(),
-    };
-    private string _module = "";
-
-    public List<(string Module, ExportBlock Block)> RecordsBlocks { get; } = [];
-    public JsonObject File(ExportAccountFile file) => _files[file];
-    public void For(string module) => _module = module;
-
-    public void AddMember(ExportAccountFile file, string name, JsonNode? value)
-    {
-        if (!_files[file].TryAdd(name, value)) throw new InvalidOperationException($"{_module}: member '{name}' was added twice to {file}.");
-    }
-
-    public void AddRecordsBlock(ExportBlock block) => RecordsBlocks.Add((_module, block ?? throw new ArgumentNullException(nameof(block))));
 }

@@ -145,5 +145,10 @@ public class AccountExportClassificationTests(ApiFactory f) : IClassFixture<ApiF
                      "checks against repeated requests", "counters, job queues", "earlier suggestions the AI made for a syllabus", "total AI spending", "Audio.",
                      "Drafts and settings kept only in a web browser", "Google account" })
             Assert.Contains(phrase, readme);
+        // AXR-10: the JSON holds more than the pages, and every time is UTC
+        Assert.Contains("holds everything as JSON files", readme);
+        Assert.Contains("including details the pages leave out", readme);
+        Assert.Contains("Times are in UTC (Coordinated Universal Time), which may differ from your local time.", readme);
+        Assert.DoesNotContain("the same information", readme);
     }
 }

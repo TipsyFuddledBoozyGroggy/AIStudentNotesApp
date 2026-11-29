@@ -35,7 +35,8 @@ public static partial class ExportText
     /// <summary>An offset from the start of a lecture as the pages show it: "[mm:ss]", or "[h:mm:ss]" from one hour on.</summary>
     public static string Offset(long ms)
     {
-        var t = TimeSpan.FromMilliseconds(Math.Max(0, ms));
+        // AXR-07: clamped to 0 .. 9,999 hours, so no stored value can make the page fail (TimeSpan overflows near 9.2e14 ms)
+        var t = TimeSpan.FromMilliseconds(Math.Clamp(ms, 0, 9_999L * 3_600_000));
         return t.TotalHours >= 1
             ? string.Create(CultureInfo.InvariantCulture, $"[{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}]")
             : string.Create(CultureInfo.InvariantCulture, $"[{t.Minutes:00}:{t.Seconds:00}]");

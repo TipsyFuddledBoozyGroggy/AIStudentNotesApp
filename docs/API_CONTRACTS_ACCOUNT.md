@@ -124,9 +124,15 @@ application logs for up to 30 days (content-free); files the student downloaded;
 
 ## 4. Export: `POST /me/export`
 
-- **Before the first byte:** the per-user limits (section 5), then a size pre-check inside the snapshot: more than 100 MB of stored
-  text in total, or a lecture with more than 20,000 transcript rows, is `413 export_too_large` and nothing is streamed. The pre-check answers
-  within 10 seconds.
+- **Before the first byte:** the per-user limits (section 5), then a size pre-check inside the snapshot: more than 100 MiB
+  (104,857,600 bytes) of stored text in total, or a lecture with more than 20,000 transcript rows, is `413 export_too_large` and nothing
+  is streamed. The pre-check answers within 10 seconds, and the first byte follows within 10 seconds of it. (MiB recorded 2026-11-29.)
+- **Memory:** an export at the caps runs inside the API's memory limit (512 MiB today) next to live lectures. No file is built as
+  one string; JSON and HTML are written into the entry as they are produced, and long lists are read in pages. The pre-check also
+  counts the rows that no cap above covers (audit, consent and usage records) and refuses with `413 export_too_large` above a limit
+  the build sets and tests. (Added 2026-11-29 after the export review, AXR-01.) The build sets 50,000 records rows and 2,000
+  lectures plus syllabi; config may only lower them. Measured at all caps in a 512 MiB / 0.25 CPU container: peak working set
+  279 MiB, about 55 s, ZIP 172 MiB (`AccountExportCapsTests`, opt-in).
 - **Headers:** `200`, `Content-Type: application/zip`, `Content-Disposition: attachment; filename="tether-data-YYYY-MM-DD.zip"` (UTC
   date, no other variable part), no `Content-Length`.
 - **Body:** a ZIP built on the fly from one `REPEATABLE READ, READ ONLY` snapshot. Nothing is written to disk or to any store. The
@@ -144,7 +150,13 @@ application logs for up to 30 days (content-free); files the student downloaded;
 - **HTML:** every string HTML-encoded on the server, with control and bidi format characters removed; the first element of `<head>`
   is `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`; no script, no external
   resource, no generated link except relative links between pages; URLs inside text stay plain text. Every AI-made item is labelled
-  "made by AI from your transcript".
+  "made by AI from your transcript". (Corrected 2026-11-29 after the export review, AXR-02.)
+  - The label applies only to items an AI provider made: a Quick recap of kind `Extractive` is transcript lines copied without AI,
+    and says so instead.
+  - Each syllabus item carries its own origin line: found by the AI in the syllabus; found by the Demo extractor (a stand-in, not
+    a language model); entered by you; or found, then edited by you.
+  - Mock output on lecture pages is described the same way as on syllabus pages.
+  - All these lines are DRAFT.
 - **Included:** as ADR-021 section 3.1, plus `account.json` carries the sign-in provider and `schoolOrWorkAccount` (the stored
   `hosted_domain_present` flag). AI usage leaves out rows with `outcome = 'reserved'`. `records.json` also carries the syllabus
   decision audit, and every consent record and event, including those of lectures and syllabi already deleted (the evidence PO-20aw

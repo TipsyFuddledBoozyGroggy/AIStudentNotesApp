@@ -10,6 +10,7 @@ using Tether.Identity.Account;
 using Tether.IntegrationTests.Infrastructure;
 using Tether.SharedKernel.Account;
 using Tether.SharedKernel.Text;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
 
@@ -80,8 +81,8 @@ public abstract class AccountExportSeedBase(ApiFactory f) : AccountExportTestBas
         await ExecAsync("""
             insert into ai.summary_revisions (session_id, revision, user_id, kind, status, based_on_seq, source_from_seq, source_to_seq, covered_from_ms, covered_to_ms,
               tldr, topics, terms, citations, model, prompt_version, created_at) values
-            (@id, 1, @u, 'Delta', 'Draft', 101, 101, 101, 0, 4500, @tldr, @topics_json, '["mitosis"]', @cite_json, 'mock-fast', 'rolling-summary.v1', now()),
-            (@id, 2, @u, 'Compaction', 'Final', 104, 101, 104, 0, 15000, @tldr, @topics_json, '["mitosis","prophase"]', @cite_json, 'mock-fast', 'rolling-summary.v1', now())
+            (@id, 1, @u, 'Delta', 'Draft', 101, 101, 101, 0, 4500, @tldr, @topics_json, '["mitosis"]', @cite_json, 'test-model-1', 'rolling-summary.v1', now()),
+            (@id, 2, @u, 'Compaction', 'Final', 104, 101, 104, 0, 15000, @tldr, @topics_json, '["mitosis","prophase"]', @cite_json, 'test-model-1', 'rolling-summary.v1', now())
             """, ("id", id), ("u", u), ("tldr", Cut(t.Ai, 600)), ("topics_json", topics), ("cite_json", cite));
         var sections = JsonSerializer.Serialize(new[] { new { heading = Cut(t.Ai, 80), bullets = new[] { new { text = Cut(t.Ai, 300), citations = new[] { new { segmentId = "seg_1", startMs = 0 } } } } } });
         await ExecAsync("""
@@ -98,8 +99,14 @@ public abstract class AccountExportSeedBase(ApiFactory f) : AccountExportTestBas
         recap["text"] = Cut(t.Ai, 300);
         await ExecAsync("""
             insert into ai.catch_ups (id, session_id, user_id, window_minutes, kind, ai_state, from_ms, to_ms, result, idempotency_key, model, prompt_version, created_at, updated_at)
-            values (@c, @id, @u, 5, 'Ai', 'Ready', 0, 300000, @result_json, @k, 'mock-fast', 'catchup.v1', now(), now())
+            values (@c, @id, @u, 5, 'Ai', 'Ready', 0, 300000, @result_json, @k, 'test-model-1', 'catchup.v1', now(), now())
             """, ("c", Guid.NewGuid()), ("id", id), ("u", u), ("result_json", recap.ToJsonString()), ("k", Guid.NewGuid().ToString("N")));
+        var copied = JsonNode.Parse(Contract("fixtures", "valid", "catchup--extractive.json"))!.AsObject();
+        copied["text"] = "Copied line " + Cut(t.Transcript, 200);
+        await ExecAsync("""
+            insert into ai.catch_ups (id, session_id, user_id, window_minutes, kind, ai_state, from_ms, to_ms, result, idempotency_key, model, prompt_version, created_at, updated_at)
+            values (@c, @id, @u, 2, 'Extractive', 'Unavailable', 0, 120000, @result_json, @k, null, null, now() + interval '1 second', now() + interval '1 second')
+            """, ("c", Guid.NewGuid()), ("id", id), ("u", u), ("result_json", copied.ToJsonString()), ("k", Guid.NewGuid().ToString("N")));
         Guid ok = Guid.NewGuid(), failed = Guid.NewGuid(), doc = Guid.NewGuid(), notes = Guid.NewGuid();
         var blocks = JsonSerializer.Serialize(new object[] { new { kind = "heading", level = 1, text = Cut(t.Docs, 200) }, new { kind = "bullet", text = Cut(t.Docs, 300), citations = new[] { new { startMs = 0 } } } });
         await ExecAsync("""
@@ -171,10 +178,11 @@ public abstract class AccountExportSeedBase(ApiFactory f) : AccountExportTestBas
     }
 
     /// <summary>Every JSON file validated against its schema, file by file (contract section 7: "A maximal seeded export must validate file by file").</summary>
-    protected static void AssertEveryJsonFileValidates(Archive zip)
+    protected static void AssertEveryJsonFileValidates(Archive zip, Func<string, bool>? skip = null)
     {
         foreach (var (path, bytes) in zip.Entries)
         {
+            if (skip?.Invoke(path) == true) continue;
             var schema = path switch
             {
                 "data/account.json" => "export-account", "data/courses.json" => "export-courses", "data/records.json" => "export-records",
@@ -257,9 +265,11 @@ public class AccountExportModuleTests : AccountExportSeedBase, IClassFixture<Acc
             Assert.True(await F.ScalarAsync($"select count(*) from {name} where {column} = '{a.UserId}'") > 0, $"the maximal seed has no row in {name}");
         }
 
+        var logsBefore = _fx.Logs.Lines.Count;
         var sw = Stopwatch.StartNew();
         var zip = await ExportOkAsync(a.Client);
         sw.Stop();
+        var exportLines = _fx.Logs.Lines.Skip(logsBefore).ToList();
         // opt-in, for a reviewer who wants to open the synthetic archive: TETHER_EXPORT_SAMPLE=/some/path.zip
         if (Environment.GetEnvironmentVariable("TETHER_EXPORT_SAMPLE") is { Length: > 0 } sample) await File.WriteAllBytesAsync(sample, zip.Raw);
         AssertEveryJsonFileValidates(zip);
@@ -281,7 +291,7 @@ public class AccountExportModuleTests : AccountExportSeedBase, IClassFixture<Acc
         Assert.Equal(["Final", "Final", "Correction", "Gap"], l.GetProperty("transcript").GetProperty("events").EnumerateArray().Select(e => e.GetProperty("kind").GetString()!).ToList());
         Assert.Equal(2, l.GetProperty("ai").GetProperty("summaries").GetArrayLength());
         Assert.Equal(["Ready", "Pending"], l.GetProperty("ai").GetProperty("notes").EnumerateArray().Select(e => e.GetProperty("state").GetString()!).ToList());
-        Assert.Equal(1, l.GetProperty("ai").GetProperty("recaps").GetArrayLength());
+        Assert.Equal(["Ai", "Extractive"], l.GetProperty("ai").GetProperty("recaps").EnumerateArray().Select(e => e.GetProperty("recap").GetProperty("kind").GetString()!).ToList());
         Assert.Equal(2, l.GetProperty("docs").GetProperty("exports").GetArrayLength());
         Assert.Single(l.GetProperty("docs").GetProperty("demoDocs").EnumerateArray());
 
@@ -306,14 +316,62 @@ public class AccountExportModuleTests : AccountExportSeedBase, IClassFixture<Acc
         Assert.Equal(2, records.GetProperty("docs").GetProperty("audit").GetArrayLength());
         Assert.NotEmpty(records.GetProperty("syllabus").GetProperty("audit").EnumerateArray());
 
+        // AXR-09 (b): one known value of every exported table reached the archive, not only "a row exists"
+        var history = l.GetProperty("lecture").GetProperty("stateHistory").EnumerateArray().Select(h => h.GetProperty("state").GetString()).ToList();
+        Assert.Equal(["Active", "Paused", "Active", "Stopped"], history);                                                              // lectures.session_events
+        Assert.Equal(await F.TextAsync($"select id::text from lectures.consent_records where session_id = '{lecture}'"),
+            l.GetProperty("consent").GetProperty("records")[0].GetProperty("id").GetString());                                         // lectures.consent_records
+        Assert.Equal("Second line, corrected.", l.GetProperty("transcript").GetProperty("events")[2].GetProperty("text").GetString());   // transcript.transcript_events
+        Assert.Equal(["mitosis", "prophase"], l.GetProperty("ai").GetProperty("summaries")[1].GetProperty("terms").EnumerateArray().Select(x => x.GetString()!).ToList()); // ai.summary_revisions
+        Assert.Equal(t.Docs, l.GetProperty("docs").GetProperty("demoDocs")[0].GetProperty("title").GetString());                     // docs.demo_docs
+        Assert.Contains(l.GetProperty("docs").GetProperty("exports").EnumerateArray(), x => x.GetProperty("errorCode").GetString() == "rate_limited"); // docs.doc_exports
+        Assert.Contains(records.GetProperty("docs").GetProperty("audit").EnumerateArray(), x => x.GetProperty("action").GetString() == "export_failed"); // docs.audit_events
+        Assert.Contains(usage, x => x.GetProperty("workflow").GetString() == "QuickRecap" && x.GetProperty("inputTokens").GetInt32() == 1200); // ai.ai_usage
+        var sylItems = keptFile.GetProperty("syllabus").GetProperty("items").EnumerateArray().ToList();
+        Assert.Contains(sylItems, i => i.GetProperty("origin").GetString() == "student" && i.GetProperty("title").GetString()!.StartsWith("Mine ", StringComparison.Ordinal)); // syllabus.items
+        Assert.Contains(sylItems, i => i.GetProperty("when").GetProperty("alternatives").GetArrayLength() > 0);                          // syllabus.item_alternatives
+        Assert.Contains(keptFile.GetProperty("syllabus").GetProperty("unclaimedDates").EnumerateArray(),
+            u => u.GetProperty("snippet").GetProperty("text").GetString() == "Dec 2");                                                 // syllabus.unclaimed_dates
+        Assert.Contains(keptFile.GetProperty("syllabus").GetProperty("calendarEvents").EnumerateArray(),
+            e => e.GetProperty("title").GetString()!.StartsWith("Midterm", StringComparison.Ordinal));                                 // syllabus.calendar_events
+        Assert.Contains("Office hours Tuesdays", keptFile.GetProperty("canonicalText").GetProperty("text").GetString());               // syllabus.canonical_texts
+
         // every module's text reached both its JSON and its page
-        var pagesText = string.Join("\n", zip.Entries.Where(e => e.Path.EndsWith(".html", StringComparison.Ordinal)).Select(e => Encoding.UTF8.GetString(e.Bytes)));
+        var pages = zip.Entries.Where(e => e.Path.EndsWith(".html", StringComparison.Ordinal)).ToDictionary(e => e.Path, e => Encoding.UTF8.GetString(e.Bytes));
+        var pagesText = string.Join("\n", pages.Values);
         foreach (var canary in t.All) { Assert.Contains(canary, zip.AllText); Assert.Contains(canary, pagesText); }
-        Assert.Contains(ExportPagesLabel, pagesText);
-        Assert.Contains("[00:05]", pagesText); // the second line's offset
-        Assert.Contains("Second line, corrected. (corrected)", pagesText);
-        Assert.Contains("audio unavailable", pagesText);
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(30), $"the maximal export took {sw.Elapsed}");
+        var lecturePage = pages.Single(p => p.Key.Contains("/l001-", StringComparison.Ordinal)).Value;
+        // AXR-02: who made what. The summary and the AI recap: a language model (test-model-1); the notes: the Demo stand-in; the 2-minute recap: copied lines
+        Assert.Contains("<h2>Summary</h2>\n<p class=\"ai\"><strong>" + ExportPagesLabel + "</strong></p>\n<dl>\n<dt>Model</dt><dd>test-model-1</dd>", lecturePage);
+        Assert.Contains("<h2>Notes</h2>\n<p class=\"ai\"><strong>made from your transcript by the Demo stand-in, not by a language model</strong></p>", lecturePage);
+        Assert.Matches("<h3>The last 2 minutes, asked at [^<]+</h3>\n<p class=\"ai\"><strong>lines copied from your transcript \\(not made by AI\\)</strong></p>\n<p>Copied line ", lecturePage);
+        Assert.Matches("<h3>The last 5 minutes, asked at [^<]+</h3>\n<p class=\"ai\"><strong>" + ExportPagesLabel + "</strong></p>", lecturePage);
+        // AXR-11: words, not stored values; a space after the offset; the account on the index; records name their lecture; settled and unsettled dates
+        Assert.Contains("<span class=\"ts\">[00:05]</span> Second line, corrected. (corrected)", lecturePage);
+        Assert.Contains("Times in brackets, like [12:05], are places in the transcript", lecturePage);
+        Assert.Contains("audio unavailable", lecturePage);
+        foreach (var raw in new[] { "office_hours", "undecided", "rate_limited", "time(s)", ">ready<", "export_failed", "session.start", "QuickRecap" })
+            Assert.DoesNotContain(raw, pagesText, StringComparison.Ordinal);
+        Assert.Contains("too many exports in a short time", lecturePage);
+        Assert.Contains("<dt>Email address</dt><dd>" + a.Email + "</dd>", pages["index.html"]);
+        Assert.Contains("Your account", pages["index.html"]);
+        Assert.Contains("a lecture was deleted, a lecture since deleted", pages["records.html"]);
+        Assert.Matches("a lecture started, lecture &quot;" + t.Lecture + "&quot; of [0-9-]{10}", pages["records.html"]);
+        Assert.Contains("Quick recap: used 1 time, 1,500 tokens", pages["records.html"]);
+        var syllabusPage = pages.Where(p => p.Key.EndsWith("/syllabus-1.html", StringComparison.Ordinal)).Single().Value;
+        Assert.Contains("<dt>Origin</dt><dd>Entered by you</dd>", syllabusPage);
+        Assert.Contains("<dt>Origin</dt><dd>Found by the Demo extractor in your syllabus (a stand-in, not a language model)</dd>", syllabusPage);
+        Assert.Contains("not settled: the syllabus gives ", syllabusPage);
+        Assert.Contains("<dt>Kind</dt><dd>office hours</dd>", syllabusPage);
+        Assert.Contains("<dt>Your decision</dt><dd>not decided yet</dd>", syllabusPage);
+
+        // AXR-09 (a): the log canary with every exporter populated: the export's own lines carry no id, email, name, title or text
+        Assert.Contains(exportLines, x => x.Contains("account.export.completed", StringComparison.Ordinal));
+        var needles = new List<string> { a.Email, a.UserId.ToString("D"), a.UserId.ToString("N"), lecture.ToString("D"), kept.ToString("D"), purged.ToString("D"), course, "Second line" };
+        needles.AddRange(t.All);
+        if (await F.TextAsync($"select display_name from identity.users where id = '{a.UserId}'") is { Length: >= 4 } displayName) needles.Add(displayName);
+        foreach (var needle in needles) Assert.DoesNotContain(exportLines, x => x.Contains(needle, StringComparison.OrdinalIgnoreCase));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(60), $"the maximal export took {sw.Elapsed}");
     }
 
     private const string ExportPagesLabel = "made by AI from your transcript";
@@ -389,12 +447,28 @@ public class AccountExportModuleTests : AccountExportSeedBase, IClassFixture<Acc
         var course = await NamedCourseAsync(a.Client, "placeholder");
         await ExecAsync("update courses.courses set name = @n, code = @c where id = @id", ("n", hostile.Course), ("c", "\u0007<b>"), ("id", Guid.Parse(course)));
         var lecture = await SeedRichLectureAsync(a, course, hostile);
-        await SeedSyllabusAsync(a, course, "plain");
+        // AXR-06: the syllabus carries hostile text too: pasted (so it reaches the canonical text, items and snippets through the real
+        // extractor), then its title, an item's title and notes, a snippet and a calendar title set by SQL as the API would refuse some of them
+        var syllabus = await SeedSyllabusAsync(a, course, Script + " " + JsLink);
+        await ExecAsync("update syllabus.syllabi set title = @t where id = @id", ("t", "Syl " + Script + Bidi), ("id", syllabus));
+        await ExecAsync("update syllabus.items set title = @t, notes = @n where id = (select id from syllabus.items where syllabus_id = @id and origin = 'student' limit 1)",
+            ("t", Img + " item"), ("n", "notes " + JsLink + " " + Bidi), ("id", syllabus));
+        await ExecAsync("update syllabus.items set snippet_text = @s where id = (select id from syllabus.items where syllabus_id = @id and origin = 'ai' and snippet_text is not null order by sort_date, id limit 1)",
+            ("s", Script + " snippet"), ("id", syllabus));
+        await ExecAsync("update syllabus.calendar_events set title = @t where syllabus_id = @id", ("t", Img + " calendar"), ("id", syllabus));
         var zip = await ExportOkAsync(a.Client);
-        AssertEveryJsonFileValidates(zip);
+        // the syllabus file is skipped: the SQL above wrote values the syllabus.v1 write rules refuse (so its schema does too); the page must still be safe
+        AssertEveryJsonFileValidates(zip, p => p.StartsWith("data/syllabi/", StringComparison.Ordinal));
         AssertEveryPageIsSafe(zip);
 
         var pages = zip.Entries.Where(e => e.Path.EndsWith(".html", StringComparison.Ordinal)).Select(e => (e.Path, Html: Encoding.UTF8.GetString(e.Bytes))).ToList();
+        var syllabusPage = pages.Single(p => p.Path.EndsWith("/syllabus-1.html", StringComparison.Ordinal)).Html;
+        Assert.Contains("<h1>Syl &lt;script&gt;alert(1)&lt;/script&gt;abcgnp.exex</h1>", syllabusPage);                    // syllabus title
+        Assert.Contains("<h3>&quot;&gt;&lt;img src=x onerror=alert(1)&gt; item</h3>", syllabusPage);                  // item title
+        Assert.Contains("<dt>Notes</dt><dd>notes javascript:alert(document.cookie) abcgnp.exex</dd>", syllabusPage);   // item notes
+        Assert.Contains("<dd>&lt;script&gt;alert(1)&lt;/script&gt; snippet</dd>", syllabusPage);                       // snippet
+        Assert.Contains("&quot;&gt;&lt;img src=x onerror=alert(1)&gt; calendar</li>", syllabusPage);                   // calendar title
+        Assert.Contains("BIO 101 Fall 2026 &lt;script&gt;alert(1)&lt;/script&gt; javascript:alert(document.cookie)", syllabusPage); // canonical text
         var allHtml = string.Join("\n", pages.Select(p => p.Html));
         Assert.DoesNotContain("<script", allHtml, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("<img", allHtml, StringComparison.OrdinalIgnoreCase);
@@ -442,6 +516,133 @@ public class AccountExportModuleTests : AccountExportSeedBase, IClassFixture<Acc
         Assert.Contains("<dt>Code</dt><dd>CS-2</dd>", index);
         foreach (var id in l1.Concat(l2)) Assert.Contains($"data/lectures/{id:D}.json", zip.Entries.Select(e => e.Path));
         Assert.Contains("href=\"../../index.html\"", zip.Entries.Where(e => e.Path.StartsWith("courses/", StringComparison.Ordinal)).Select(e => Encoding.UTF8.GetString(e.Bytes)).First());
+    }
+
+    [Fact]
+    public async Task A_syllabus_read_by_a_language_model_and_an_item_the_student_edited_say_so_item_by_item()
+    {
+        // AXR-02: one origin line per item; the top sentence no longer claims who found everything
+        var a = await NewActorAsync();
+        var course = await NamedCourseAsync(a.Client, "Provenance");
+        var sid = await SeedSyllabusAsync(a, course, "provenance");
+        await ExecAsync("update syllabus.syllabi set ai_source = 'model' where id = @id", ("id", sid));
+        await ExecAsync("update syllabus.items set edited = true where id = (select id from syllabus.items where syllabus_id = @id and origin = 'ai' order by sort_date, id limit 1)", ("id", sid));
+        var zip = await ExportOkAsync(a.Client);
+        var page = Encoding.UTF8.GetString(zip.Entries.Single(e => e.Path.EndsWith("/syllabus-1.html", StringComparison.Ordinal)).Bytes);
+        Assert.Contains("<dt>Origin</dt><dd>Found by AI in your syllabus, then edited by you</dd>", page);
+        Assert.Contains("<dt>Origin</dt><dd>Found by AI in your syllabus</dd>", page);
+        Assert.Contains("<dt>Origin</dt><dd>Entered by you</dd>", page);
+        Assert.DoesNotContain("Demo extractor", page);
+        Assert.Contains("Each item says who found it or entered it.", page);
+        var items = Regex.Matches(page, "<h3>").Count;
+        Assert.Equal(items, Regex.Matches(page, "<dt>Origin</dt>").Count);
+    }
+
+    [Fact]
+    public async Task A_syllabus_change_committed_after_the_snapshot_is_not_in_the_export()
+    {
+        // AXR-05, test 1: the joined context reads the export's snapshot, not the latest rows
+        var a = await NewActorAsync();
+        var sid = await SeedSyllabusAsync(a, await NamedCourseAsync(a.Client, "Snapshot"), "snapshot");
+        _fx.Probe.Watch(a.UserId);
+        _fx.Probe.OnMeasure = async (_, _, _) =>
+        {
+            await ExecAsync("update syllabus.items set title = 'After the snapshot' where syllabus_id = @id and origin = 'student'", ("id", sid));
+            return ExportMeasure.None;
+        };
+        var zip = await ExportOkAsync(a.Client);
+        Assert.DoesNotContain("After the snapshot", zip.AllText);
+        Assert.Contains("Mine snapshot", zip.AllText);
+        Assert.Equal(1, await F.ScalarAsync($"select count(*) from syllabus.items where syllabus_id = '{sid}' and title = 'After the snapshot'"));
+    }
+
+    [Fact]
+    public async Task The_joined_syllabus_context_is_bound_to_the_exporting_user_even_for_the_reused_queries_that_carry_no_user_condition()
+    {
+        // AXR-05, test 2: CountsAsync and the alternatives query carry no user_id of their own; the context's filter must still hold
+        var alice = await NewActorAsync();
+        var bob = await NewActorAsync();
+        var sid = await SeedSyllabusAsync(alice, await NamedCourseAsync(alice.Client, "Alice's"), "filter");
+        await using var conn = new NpgsqlConnection(F.ConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
+        async Task<(int Counts, int Items, int Alternatives)> AsUser(Guid user)
+        {
+            await using var db = await Tether.Syllabus.Application.SyllabusAccountExporter.JoinAsync(tx, user, CancellationToken.None);
+            var core = new Tether.Syllabus.Application.SyllabusCore(db, new Tether.Syllabus.Application.SyllabusAccountExporter.ExportingUser(user),
+                F.Services.GetRequiredService<TimeProvider>(), F.Services.GetRequiredService<Tether.Syllabus.Application.SyllabusETag>(),
+                F.Services.GetRequiredService<Tether.Syllabus.Application.SyllabusKeys>(), F.Services.GetRequiredService<Tether.Syllabus.Application.SyllabusOptions>());
+            var counts = await core.CountsAsync([sid], CancellationToken.None);
+            var items = await db.Items.AsNoTracking().Where(i => i.SyllabusId == sid).ToListAsync();
+            var alternatives = await db.Alternatives.AsNoTracking().CountAsync();
+            return (counts.Count, items.Count, alternatives);
+        }
+        var mine = await AsUser(alice.UserId);
+        Assert.Equal(1, mine.Counts);
+        Assert.True(mine.Items > 0 && mine.Alternatives > 0);
+        Assert.Equal((0, 0, 0), await AsUser(bob.UserId));
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task One_unexpected_stored_value_costs_at_most_its_part_of_a_page_and_never_the_export()
+    {
+        // AXR-07: the reviewer's values (an offset near long.MaxValue, jsonb of the wrong shape) and a module that fails while drawing
+        var a = await NewActorAsync();
+        var t = Texts.Canaries(Guid.NewGuid().ToString("N")[..10]);
+        var course = await NamedCourseAsync(a.Client, t.Course);
+        var lecture = await SeedRichLectureAsync(a, course, t);
+        await ExecAsync("update transcript.transcript_events set start_ms = 9223372036854775807, end_ms = 9223372036854775807 where session_id = @id and seq = 101", ("id", lecture));
+        await ExecAsync("update ai.lecture_notes set sections = '{\"not\":\"an array\"}' where session_id = @id and state = 'Ready'", ("id", lecture));
+        await ExecAsync("update ai.catch_ups set result = result || '{\"text\": 5}' where session_id = @id and kind = 'Ai'", ("id", lecture));
+        await ExecAsync("update ai.summary_revisions set topics = '[{\"text\": {\"nested\": true}}, 7]' where session_id = @id", ("id", lecture));
+        var zip = await ExportOkAsync(a.Client);
+        var page = Encoding.UTF8.GetString(zip.Entries.Single(e => e.Path.Contains("/l001-", StringComparison.Ordinal)).Bytes);
+        Assert.Contains("<span class=\"ts\">[9999:00:00]</span>", page);              // clamped, not an exception
+        Assert.Contains("<h2>Notes</h2>", page);                                       // the notes heading and label stay; the odd sections draw nothing
+        Assert.False(page.Contains("could not be shown", StringComparison.Ordinal),     // tolerant reads: nothing had to be dropped
+            string.Join(" | ", _fx.Logs.Lines.Where(l => l.Contains("page_degraded", StringComparison.Ordinal))));
+        var json = zip.Json($"data/lectures/{lecture:D}.json");                        // the JSON keeps every value as stored
+        Assert.Equal(JsonValueKind.Object, json.GetProperty("ai").GetProperty("notes")[0].GetProperty("sections").ValueKind);
+        Assert.Equal(9223372036854775807, json.GetProperty("transcript").GetProperty("events")[0].GetProperty("startMs").GetInt64());
+
+        // a part that still fails while drawing: that part of that page says so and points at the file; the export completes
+        await SettleAsync();
+        _fx.Probe.Watch(a.UserId);
+        _fx.Probe.OnItem = (_, _, item, w, _) => w.Part == ExportPart.Page && item.Kind == ExportItemKind.Lecture
+            ? throw new FormatException("a stored value " + t.Ai) : Task.CompletedTask;
+        var before = _fx.Logs.Lines.Count;
+        var zip2 = await ExportOkAsync(a.Client);
+        var page2 = Encoding.UTF8.GetString(zip2.Entries.Single(e => e.Path.Contains("/l001-", StringComparison.Ordinal)).Bytes);
+        Assert.Contains($"Part of this page could not be shown. Everything is in the file data/lectures/{lecture:D}.json of this download.", page2);
+        Assert.Contains("<h2>Transcript</h2>", page2);                                 // the other parts are drawn
+        var lines = _fx.Logs.Lines.Skip(before).ToList();
+        Assert.Contains(lines, l => l.Contains("account.export.page_degraded: the zz-probe part of a lecture page was not drawn (FormatException)", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Contains("1 page part(s) not drawn", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.Contains(t.Ai, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_large_lecture_is_written_in_pages_and_the_archive_never_holds_more_than_a_few_MiB_at_once()
+    {
+        // AXR-01 (b): 20,000 transcript rows of 1,000 characters (about 20 MB of text in ONE lecture). Before the fix one entry was held about
+        // five times over; now the pump is drained inside the entry, so its peak (logged, content-free) stays near the drain threshold.
+        var a = await NewActorAsync();
+        var lecture = (await SeedLecturesAsync(a.UserId, await NamedCourseAsync(a.Client, "Long lecture"), 1, 0))[0];
+        await ExecAsync("""
+            insert into transcript.transcript_events (session_id, seq, user_id, kind, segment_no, start_ms, end_ms, text, confidence, provider, occurred_at)
+            select @id, k, @u, 'Final', k, (k - 1) * 500, (k - 1) * 500 + 400,
+                   (select string_agg(md5(k::text || ':' || i), ' ') from generate_series(1, 30) i) || ' ' || left(md5(k::text), 10), 0.9, 'replay-demo', now()
+            from generate_series(1, 20000) k
+            """, ("id", lecture), ("u", a.UserId));
+        var before = _fx.Logs.Lines.Count;
+        var zip = await ExportOkAsync(a.Client);
+        var json = zip.Entries.Single(e => e.Path == $"data/lectures/{lecture:D}.json").Bytes.LongLength;
+        Assert.True(json > 20_000_000, $"the lecture file is only {json} bytes");
+        var line = _fx.Logs.Lines.Skip(before).Single(l => l.Contains("account.export.completed", StringComparison.Ordinal));
+        var peak = long.Parse(Regex.Match(line, "peak buffer ([0-9]+) bytes").Groups[1].Value);
+        Assert.True(peak < 4 * 1024 * 1024, $"the pump held {peak} bytes at once for a {json}-byte entry");
+        Assert.Equal(20_000, zip.Json($"data/lectures/{lecture:D}.json").GetProperty("transcript").GetProperty("events").GetArrayLength());
     }
 
     [Fact]

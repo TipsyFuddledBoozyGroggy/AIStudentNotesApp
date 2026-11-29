@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.tether.invalid/account.v1/account-problem.schema.json",
   "title": "account.v1 problem",
-  "description": "RFC 9457 ProblemDetails as the host writes them (src/api/src/Tether.SharedKernel/Http/ApiProblem.cs) with the closed code set of contract section 6, in the order of that table. internal_error (500) is the host's own, for erasure only when the outcome of COMMIT cannot be read back. title is the fixed text for the code; detail, when present, is the same fixed text (a problem written by the host pipeline, such as csrf_failed, rate_limited, unauthenticated or method_not_allowed, carries no detail). Never exception text, an email, a name, a title, an id or any student text.",
+  "description": "RFC 9457 ProblemDetails as the host writes them (src/api/src/Tether.SharedKernel/Http/ApiProblem.cs) with the closed code set of contract section 6, in the order of that table. internal_error (500) is the host's own: for erasure when the outcome of COMMIT cannot be read back (contract section 3), and for the export when it fails before the first byte (contract section 4). title is the fixed text for the code; detail, when present, is the same fixed text (a problem written by the host pipeline, such as csrf_failed, rate_limited, unauthenticated or method_not_allowed, carries no detail). Never exception text, an email, a name, a title, an id or any student text.",
   "type": "object",
   "additionalProperties": false,
   "required": [

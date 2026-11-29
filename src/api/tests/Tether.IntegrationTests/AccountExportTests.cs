@@ -29,8 +29,8 @@ public sealed class ProbeExporter : IAccountDataExporter
     public HashSet<Guid> Users { get; } = [];
     public Func<DbTransaction, Guid, CancellationToken, Task<ExportMeasure>>? OnMeasure { get; set; }
     public Func<DbTransaction, Guid, CancellationToken, Task<IReadOnlyList<ExportItem>>>? OnList { get; set; }
-    public Func<DbTransaction, Guid, ExportItem, IExportItemWriter, CancellationToken, Task>? OnItem { get; set; }
-    public Func<DbTransaction, Guid, IExportAccountWriter, CancellationToken, Task>? OnAccount { get; set; }
+    public Func<DbTransaction, Guid, ExportItem, IExportWriter, CancellationToken, Task>? OnItem { get; set; }
+    public Func<DbTransaction, Guid, IExportWriter, CancellationToken, Task>? OnAccount { get; set; }
 
     public void Reset()
     {
@@ -41,13 +41,13 @@ public sealed class ProbeExporter : IAccountDataExporter
     public void Watch(params Guid[] users) { lock (Users) foreach (var u in users) Users.Add(u); }
     private bool Mine(Guid u) { lock (Users) return Users.Contains(u); }
 
-    public Task<ExportMeasure> MeasureAsync(DbTransaction t, Guid u, CancellationToken ct) =>
+    public Task<ExportMeasure> MeasureAsync(DbTransaction t, Guid u, IReadOnlyList<ExportItem> items, CancellationToken ct) =>
         Mine(u) && OnMeasure is { } f ? f(t, u, ct) : Task.FromResult(ExportMeasure.None);
     public Task<IReadOnlyList<ExportItem>> ListItemsAsync(DbTransaction t, Guid u, CancellationToken ct) =>
         Mine(u) && OnList is { } f ? f(t, u, ct) : Task.FromResult<IReadOnlyList<ExportItem>>([]);
-    public Task WriteItemAsync(DbTransaction t, Guid u, ExportItem item, IExportItemWriter w, CancellationToken ct) =>
+    public Task WriteItemAsync(DbTransaction t, Guid u, ExportItem item, IExportWriter w, CancellationToken ct) =>
         Mine(u) && OnItem is { } f ? f(t, u, item, w, ct) : Task.CompletedTask;
-    public Task WriteAccountAsync(DbTransaction t, Guid u, IExportAccountWriter w, CancellationToken ct) =>
+    public Task WriteAccountAsync(DbTransaction t, Guid u, IExportWriter w, CancellationToken ct) =>
         Mine(u) && OnAccount is { } f ? f(t, u, w, ct) : Task.CompletedTask;
 }
 
@@ -81,20 +81,33 @@ public class AccountExportFactory : ApiFactory
     }
 }
 
-/// <summary>The same host with the three clocks lowered (they can only be lowered): budget 4 s, pre-check 1 s, flush gap 1 s.</summary>
-public sealed class AccountExportTimingFactory : AccountExportFactory
+/// <summary>
+/// AXR-08: each timing host lowers ONE clock (they can only be lowered) and keeps the other two at their contract values, so a slow runner
+/// cannot turn one cut into another. The tests assert the logged cause and only wide upper bounds.
+/// </summary>
+public sealed class AccountExportFlushGapFactory : AccountExportFactory
 {
-    protected override IEnumerable<KeyValuePair<string, string?>> More =>
-    [
-        new("Account:Export:BudgetMilliseconds", "4000"), new("Account:Export:PreCheckMilliseconds", "1000"), new("Account:Export:FlushGapMilliseconds", "1000"),
-    ];
+    protected override IEnumerable<KeyValuePair<string, string?>> More => [new("Account:Export:FlushGapMilliseconds", "1000")];
 }
 
-/// <summary>The same host with the stored-text cap lowered to 400 bytes, so real rows reach it.</summary>
+public sealed class AccountExportBudgetFactory : AccountExportFactory
+{
+    protected override IEnumerable<KeyValuePair<string, string?>> More => [new("Account:Export:BudgetMilliseconds", "4000")];
+}
+
+public sealed class AccountExportPreCheckFactory : AccountExportFactory
+{
+    protected override IEnumerable<KeyValuePair<string, string?>> More => [new("Account:Export:PreCheckMilliseconds", "1000")];
+}
+
+/// <summary>The same host with the stored-text cap lowered to 400 bytes, and the records-row and unit limits to 12 and 3, so real rows reach them.</summary>
 public sealed class AccountExportSmallCapFactory : AccountExportFactory
 {
-    public const int Cap = 400;
-    protected override IEnumerable<KeyValuePair<string, string?>> More => [new("Account:Export:MaxStoredTextBytes", Cap.ToString())];
+    public const int Cap = 400, RecordRows = 12, Units = 3;
+    protected override IEnumerable<KeyValuePair<string, string?>> More =>
+    [
+        new("Account:Export:MaxStoredTextBytes", Cap.ToString()), new("Account:Export:MaxRecordRows", RecordRows.ToString()), new("Account:Export:MaxUnits", Units.ToString()),
+    ];
 }
 
 /// <summary>Shared helpers: the request, a raw read that survives a cut connection, and the archive checks of contract section 4.</summary>
@@ -466,7 +479,7 @@ public class AccountExportTests : AccountExportTestBase, IClassFixture<AccountEx
         var a = await NewActorAsync();
         await NamedCourseAsync(a.Client, "Biology 101");
         Probe.Watch(a.UserId);
-        Probe.OnItem = (_, _, item, w, _) => { if (item.Kind == ExportItemKind.Course) w.AddMember("probe", null); return Task.CompletedTask; };
+        Probe.OnItem = (_, _, item, w, _) => { if (item.Kind == ExportItemKind.Course) w.Member("probe", null); return Task.CompletedTask; };
         var raw = await ExportRawAsync(a.Client);
         Assert.True(raw.Cut);
         Assert.False(ContainsEndRecordAnywhere(raw.Body));
@@ -719,87 +732,122 @@ public class AccountExportTests : AccountExportTestBase, IClassFixture<AccountEx
     }
 }
 
-/// <summary>The three clocks of contract section 4, lowered: the 120 s budget, the 10 s pre-check and the 10 s flush gap.</summary>
-[Collection(RacePool.Name)]
-public class AccountExportTimingTests : AccountExportTestBase, IClassFixture<AccountExportTimingFactory>
+/// <summary>Shared by the three timing classes: the logged cause of the last cut, and a warm-up export (AXR-08).</summary>
+public abstract class AccountExportTimingBase(AccountExportFactory f) : AccountExportTestBase(f)
 {
-    private readonly AccountExportTimingFactory _fx;
-    public AccountExportTimingTests(AccountExportTimingFactory f) : base(f) { _fx = f; f.Probe.Reset(); }
+    protected AccountExportFactory Fx { get; } = f;
 
-    /// <summary>"cause/stage" of the last account.export.aborted line logged since <paramref name="from"/>.</summary>
-    private string? LastAbortCause(int from)
+    /// <summary>"cause/stage" of the last account.export.aborted or .failed line logged since <paramref name="from"/>.</summary>
+    protected string? LastCut(int from)
     {
-        var line = _fx.Logs.Lines.Skip(from).LastOrDefault(l => l.Contains("account.export.aborted", StringComparison.Ordinal));
+        var line = Fx.Logs.Lines.Skip(from).LastOrDefault(l => l.Contains("account.export.aborted", StringComparison.Ordinal) || l.Contains("account.export.failed", StringComparison.Ordinal));
         if (line is null) return null;
-        var m = Regex.Match(line, "aborted: ([a-z_]+) during ([a-z]+)");
+        var m = Regex.Match(line, "(?:aborted|failed): ([a-z_]+) during ([a-z]+)");
         return m.Success ? m.Groups[1].Value + "/" + m.Groups[2].Value : null;
     }
+
+    /// <summary>One full export first, so a cold host (JIT, the first EF model, the pool) never counts against the clock under test.</summary>
+    protected async Task<Actor> WarmActorAsync()
+    {
+        Fx.Probe.Reset();
+        var a = await NewActorAsync();
+        await ExportOkAsync(a.Client);
+        return a;
+    }
+}
+
+/// <summary>The 10 s flush gap, lowered to 1 s; the budget and the pre-check stay at their contract values.</summary>
+[Collection(RacePool.Name)]
+public class AccountExportFlushGapTests : AccountExportTimingBase, IClassFixture<AccountExportFlushGapFactory>
+{
+    public AccountExportFlushGapTests(AccountExportFlushGapFactory f) : base(f) => f.Probe.Reset();
 
     [Fact]
     public async Task Work_between_two_flushes_longer_than_the_flush_gap_cuts_the_export()
     {
-        var a = await NewActorAsync();
-        _fx.Probe.Watch(a.UserId);
-        _fx.Probe.OnAccount = (_, _, _, ct) => Task.Delay(TimeSpan.FromSeconds(3), ct);
-        var before = _fx.Logs.Lines.Count;
+        var a = await WarmActorAsync();
+        Fx.Probe.Watch(a.UserId);
+        Fx.Probe.OnAccount = (_, _, _, ct) => Task.Delay(TimeSpan.FromSeconds(30), ct);
+        var before = Fx.Logs.Lines.Count;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var raw = await ExportRawAsync(a.Client);
         Assert.True(raw.Cut);
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2.8), $"cut after {sw.Elapsed}, the gap is 1 s");
+        // the probe would wait 30 s; only the 1 s gap can have cut it this early (wide bound: a slow runner may add seconds, never 20)
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(20), $"cut after {sw.Elapsed}");
         Assert.False(ContainsEndRecordAnywhere(raw.Body));
         Assert.Contains("README.txt", Encoding.ASCII.GetString(raw.Body));
-        Assert.Equal("flush_gap/streaming", LastAbortCause(before));
+        Assert.Equal("flush_gap/streaming", LastCut(before));
     }
+}
+
+/// <summary>The 120 s budget, lowered to 4 s; the flush gap and the pre-check stay at 10 s.</summary>
+[Collection(RacePool.Name)]
+public class AccountExportBudgetTests : AccountExportTimingBase, IClassFixture<AccountExportBudgetFactory>
+{
+    public AccountExportBudgetTests(AccountExportBudgetFactory f) : base(f) => f.Probe.Reset();
 
     [Fact]
     public async Task An_export_that_keeps_flushing_is_still_cut_at_the_budget_without_an_end_record()
     {
-        var a = await NewActorAsync();
-        _fx.Probe.Watch(a.UserId);
-        await SeedLecturesAsync(a.UserId, await NamedCourseAsync(a.Client, "Twenty lectures"), 20, 3);
-        _fx.Probe.OnItem = async (_, _, item, _, ct) => { if (item.Kind == ExportItemKind.Lecture) await Task.Delay(400, ct); };
-        var before = _fx.Logs.Lines.Count;
+        var a = await WarmActorAsync();
+        await SeedLecturesAsync(a.UserId, await NamedCourseAsync(a.Client, "Forty lectures"), 40, 3);
+        Fx.Probe.Watch(a.UserId);
+        // each lecture's two passes take 0.8 s plus its reads, so the 40 lectures need well over 4 s, and no single gap comes near 10 s
+        Fx.Probe.OnItem = async (_, _, item, _, ct) => { if (item.Kind == ExportItemKind.Lecture) await Task.Delay(400, ct); };
+        var before = Fx.Logs.Lines.Count;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var raw = await ExportRawAsync(a.Client);
         Assert.True(raw.Cut);
-        Assert.InRange(sw.Elapsed.TotalSeconds, 3.5, 7.5);
+        Assert.True(sw.Elapsed >= TimeSpan.FromSeconds(3.9) && sw.Elapsed < TimeSpan.FromSeconds(30), $"cut after {sw.Elapsed}");
         Assert.False(ContainsEndRecordAnywhere(raw.Body));
         Assert.Contains("data/lectures/", Encoding.ASCII.GetString(raw.Body)); // several items were flushed before the budget ran out
-        Assert.Equal("budget/streaming", LastAbortCause(before));
+        Assert.Equal("budget/streaming", LastCut(before));
     }
+}
 
-    [Fact]
-    public async Task A_pre_check_that_does_not_answer_within_its_time_is_500_internal_error_and_nothing_is_streamed()
+/// <summary>The 10 s pre-check, lowered to 1 s; listing counts against it too (AXR-04).</summary>
+[Collection(RacePool.Name)]
+public class AccountExportPreCheckTests : AccountExportTimingBase, IClassFixture<AccountExportPreCheckFactory>
+{
+    public AccountExportPreCheckTests(AccountExportPreCheckFactory f) : base(f) => f.Probe.Reset();
+
+    [Theory]
+    [InlineData("precheck")]
+    [InlineData("listing")]
+    public async Task A_pre_check_or_a_listing_that_does_not_answer_within_its_time_is_500_internal_error_and_nothing_is_streamed(string slow)
     {
-        var a = await NewActorAsync();
-        _fx.Probe.Watch(a.UserId);
-        _fx.Probe.OnMeasure = async (_, _, ct) => { await Task.Delay(TimeSpan.FromSeconds(3), ct); return ExportMeasure.None; };
-        var before = _fx.Logs.Lines.Count;
+        var a = await WarmActorAsync();
+        Fx.Probe.Watch(a.UserId);
+        if (slow == "precheck") Fx.Probe.OnMeasure = async (_, _, ct) => { await Task.Delay(TimeSpan.FromSeconds(30), ct); return ExportMeasure.None; };
+        else Fx.Probe.OnList = async (_, _, ct) => { await Task.Delay(TimeSpan.FromSeconds(30), ct); return []; };
+        var before = Fx.Logs.Lines.Count;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var res = await a.Client.SendAsync(Export());
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2.8), $"answered after {sw.Elapsed}, the pre-check limit is 1 s");
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(20), $"answered after {sw.Elapsed}"); // only the 1 s window can end a 30 s wait this early
         await AccountSchemas.AssertProblemAsync(res, HttpStatusCode.InternalServerError, "internal_error"); // Lead ruling (run 2): before the first byte, a 500
         Assert.NotEqual("application/zip", res.Content.Headers.ContentType?.MediaType);
         Assert.Null(res.Content.Headers.ContentDisposition);
-        Assert.Contains(_fx.Logs.Lines.Skip(before), l => l.Contains("account.export.failed: precheck_time during precheck", StringComparison.Ordinal));
-        // and the limiter slot is free again
+        Assert.Equal("precheck_time/" + slow, LastCut(before));
         await SettleAsync();
-        _fx.Probe.Reset();
-        await ExportOkAsync(a.Client);
+        Fx.Probe.Reset();
+        await ExportOkAsync(a.Client); // the limiter slot is free again
     }
 
     [Fact]
-    public void Lowered_clocks_are_accepted_and_raised_ones_refuse_to_start()
+    public void Lowered_values_are_accepted_and_raised_ones_refuse_to_start()
     {
-        var o = _fx.Services.GetRequiredService<ExportOptions>();
-        Assert.Equal(TimeSpan.FromSeconds(4), o.Budget);
+        var o = Fx.Services.GetRequiredService<ExportOptions>();
+        Assert.Equal(TimeSpan.FromSeconds(120), o.Budget);
         Assert.Equal(TimeSpan.FromSeconds(1), o.PreCheck);
-        Assert.Equal(TimeSpan.FromSeconds(1), o.FlushGap);
+        Assert.Equal(TimeSpan.FromSeconds(10), o.FlushGap);
         Assert.Equal(2, o.InFlightTotal);
         Assert.Equal(5, o.PerHour);
+        Assert.Equal(ExportOptions.BuildMaxRecordRows, o.MaxRecordRows);
+        Assert.Equal(ExportOptions.BuildMaxUnits, o.MaxUnits);
         foreach (var (key, value) in new[] { ("Account:Export:BudgetMilliseconds", "120001"), ("Account:Export:FlushGapMilliseconds", "10001"),
                      ("Account:Export:PreCheckMilliseconds", "0"), ("Account:Export:MaxStoredTextBytes", (ExportOptions.ContractMaxStoredTextBytes + 1).ToString()),
-                     ("Account:Export:MaxTranscriptRowsPerLecture", "20001"), ("RateLimiting:AccountExportPerHour", "0"), ("RateLimiting:AccountExportInFlightTotal", "-1") })
+                     ("Account:Export:MaxTranscriptRowsPerLecture", "20001"), ("Account:Export:MaxRecordRows", "50001"), ("Account:Export:MaxUnits", "2001"),
+                     ("RateLimiting:AccountExportPerHour", "0"), ("RateLimiting:AccountExportInFlightTotal", "-1") })
         {
             var config = new ConfigurationBuilder().AddInMemoryCollection([new(key, value)]).Build();
             var ex = Assert.Throws<InvalidOperationException>(() => ExportOptions.From(config));
@@ -828,5 +876,32 @@ public class AccountExportSizeTests(AccountExportSmallCapFactory f) : AccountExp
         AccountSchemas.AssertValid("account-problem", body);
         Assert.Equal("export_too_large", JsonDocument.Parse(body).RootElement.GetProperty("code").GetString());
         Assert.False(raw.Body.AsSpan().IndexOf("PK"u8) == 0);
+    }
+
+    [Fact]
+    public async Task Records_rows_over_the_lowered_limit_are_413_before_any_byte_and_at_the_limit_the_export_runs()
+    {
+        // AXR-01 (a): audit, consent and usage rows have no other cap, so the pre-check counts them (limit lowered to 12 here)
+        var a = await NewActorAsync();
+        var insert = $"insert into lectures.audit_events (id, user_id, session_id, action, occurred_at) select gen_random_uuid(), '{a.UserId}', null, 'session.start', now() from generate_series(1, @n)";
+        await F.ExecAsync(insert.Replace("@n", AccountExportSmallCapFactory.RecordRows.ToString()));
+        await ExportOkAsync(a.Client); // exactly at the limit
+        await F.ExecAsync($"insert into ai.ai_usage (id, user_id, session_id, workflow, prompt_version, model, input_tokens, cached_tokens, output_tokens, est_cost_micros, latency_ms, outcome, created_at, scope_kind, pool, scope_id) " +
+                          $"values (gen_random_uuid(), '{a.UserId}', null, 'SyllabusExtract', 'v1', 'mock', 0, 0, 0, 0, 0, 'ok', now(), 'syllabus', 'syllabus', gen_random_uuid())");
+        var res = await a.Client.SendAsync(Export());
+        await AccountSchemas.AssertProblemAsync(res, HttpStatusCode.RequestEntityTooLarge, "export_too_large");
+        Assert.Null(res.Content.Headers.ContentDisposition);
+    }
+
+    [Fact]
+    public async Task More_lectures_and_syllabi_than_the_lowered_unit_limit_are_413_before_any_byte()
+    {
+        // AXR-01 (c): a count the 120 s budget can carry (limit lowered to 3 here)
+        var a = await NewActorAsync();
+        var course = await NamedCourseAsync(a.Client, "Units");
+        await SeedLecturesAsync(a.UserId, course, AccountExportSmallCapFactory.Units, 0);
+        await ExportOkAsync(a.Client);
+        await SeedLecturesAsync(a.UserId, course, 1, 0);
+        await AccountSchemas.AssertProblemAsync(await a.Client.SendAsync(Export()), HttpStatusCode.RequestEntityTooLarge, "export_too_large");
     }
 }
