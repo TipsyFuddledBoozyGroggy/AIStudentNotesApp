@@ -1,0 +1,26 @@
+{
+  "courses": [
+    {
+      "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f02",
+      "name": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+      "code": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+      "term": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+      "instructor": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "color": "#A1b2C3",
+      "createdAt": "2026-11-29T10:15:00Z",
+      "updatedAt": "2026-11-29T10:16:30.125Z",
+      "archivedAt": null
+    },
+    {
+      "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f03",
+      "name": "Archived course",
+      "code": "BIO-201",
+      "term": "Fall 2026",
+      "instructor": "Dr. Example",
+      "color": "#000000",
+      "createdAt": "2026-11-29T10:15:00Z",
+      "updatedAt": "2026-11-29T11:00:00+01:00",
+      "archivedAt": "2026-11-29T11:00:00+01:00"
+    }
+  ]
+}

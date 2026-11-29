@@ -7,19 +7,28 @@ are additive only and change the document first. Where this folder and the docum
 account-common.schema.json           $defs: uuid, instant (a byte-identical copy of auth.v1 timestamp), count
 account-problem.schema.json          the closed code set of contract section 6, each code pinned to its status, title and detail
 account-data-controls.schema.json    GET  /api/v1/me/data-controls (200)
-account-export-request.schema.json  POST /api/v1/me/export (body)
+account-export-request.schema.json   POST /api/v1/me/export (body)
 account-erasure-request.schema.json  POST /api/v1/me/erasure (body)
 account-erasure-response.schema.json POST /api/v1/me/erasure (200)
-fixtures/valid/  fixtures/invalid/   {schema}--{case}.json
+export-manifest.schema.json          manifest.json, the last entry of the ZIP: format, generatedAt, counts, path, size and SHA-256 per file, complete
+export-account.schema.json           data/account.json
+export-courses.schema.json           data/courses.json
+export-lecture.schema.json           data/lectures/<sessionId>.json: one member per module part (lecture, consent, transcript, ai, docs)
+export-syllabus.schema.json          data/syllabi/<syllabusId>.json: syllabus.v1 syllabus-export, plus canonicalText | canonicalTextRemovedAt, audit
+export-records.schema.json           data/records.json: lecture audit and consent evidence, AI usage, docs audit, syllabus decision audit
+fixtures/valid/  fixtures/invalid/   {schema}--{case}.json; each export file schema has a maximal valid fixture ({schema}--maximal.json)
 ```
 
-To come with the export slice (contract section 7; not in this folder yet, and the contract test lists them as missing on purpose):
-`export-manifest`, `export-account`, `export-courses`, `export-lecture`, `export-syllabus`, `export-records`, and the maximal export
-fixtures (one file per schema).
+Every object has `additionalProperties: false`. The API schemas (`account-*`) carry no email, display name, Google subject, title, user
+id or login-session id. The export file schemas (`export-*`) describe files that exist only inside the ZIP body (contract section 1), so
+they carry the student's own names, titles and text, and never a user id, login-session id, audio ticket, idempotency key or hash,
+cookie or key-ring entry. The export schemas reference `lecture.v1` (citations, catch-up, notes sections), `syllabus.v1` (the syllabus
+export, ids) and `docs.export.v1` (Demo Doc blocks, ids) by their `$id`; a validator must load those folders too.
 
-Every object has `additionalProperties: false`. No schema carries an email, a display name, a Google subject, a title, a user id or a
-login-session id. Tests: `src/api/tests/Tether.ContractTests/AccountContractTests.cs` (schemas and fixtures, the document's tables) and
-`src/api/tests/Tether.IntegrationTests/AccountErasureTests.cs` (real responses validated against these schemas).
+Build state: the export core writes `data/account.json`, `data/courses.json` and `manifest.json` (run 1). `export-lecture`,
+`export-syllabus` and `export-records` were written with the core, before their exporters (run 2); the archive leaves out a file no
+module has written to, so an archive from run 1 contains no lecture, syllabus or records file.
 
-Until the export slice, `POST /me/export` answers `501` with code `not_implemented` after every check of contract section 1; that
-placeholder is not part of the contract and is not in `account-problem`.
+Tests: `src/api/tests/Tether.ContractTests/AccountContractTests.cs` (schemas and fixtures, the document's tables),
+`src/api/tests/Tether.IntegrationTests/AccountErasureTests.cs` and `AccountExportTests.cs` (real responses and real archive entries
+validated against these schemas).

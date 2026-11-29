@@ -22,6 +22,7 @@ public static class CoursesModule
             .UseNpgsql(cs, n => n.MigrationsHistoryTable("__ef_migrations_history", CoursesDbContext.Schema))
             .AddInterceptors(sp.GetRequiredService<OwnershipSaveChangesInterceptor>()));
         builder.Services.AddScoped<ICourseOwnership, CourseOwnership>();
+        builder.Services.AddScoped<Tether.SharedKernel.Account.IAccountDataExporter, CoursesAccountExporter>(); // account.v1 section 4
         builder.Services.AddSingleton(sp => new ETagService(ETagKey(builder.Configuration, sp.GetRequiredService<Tether.SharedKernel.Security.DerivedKeys>())));
         return builder;
     }

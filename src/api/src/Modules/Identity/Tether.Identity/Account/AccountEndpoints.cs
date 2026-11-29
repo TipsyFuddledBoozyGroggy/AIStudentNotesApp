@@ -43,11 +43,11 @@ internal static class AccountEndpoints
             GoogleCopiesPossible: false), JsonBody.Out);
     }
 
-    // ---------------------------------------------------------------- POST /me/export (501 until the export slice)
+    // ---------------------------------------------------------------- POST /me/export
 
-    private static async Task<IResult> ExportAsync(HttpContext http, CancellationToken ct)
+    private static async Task<IResult> ExportAsync(HttpContext http, ExportLimiter limiter, ExportService export, CancellationToken ct)
     {
-        if (Caller(http) is null) return AccountProblems.Unauthenticated();
+        if (Caller(http) is not { } caller) return AccountProblems.Unauthenticated();
         if (IsCrossSiteFetch(http.Request)) return AccountProblems.CsrfFailed(); // step 4, the syllabus export rule
         var (body, problem) = await ReadBodyAsync(http, ct);                    // steps 5 to 7
         if (problem is not null) return problem;
@@ -55,8 +55,14 @@ internal static class AccountEndpoints
         {
             if (body!.RootElement.ValueKind != JsonValueKind.Object || body.RootElement.EnumerateObject().Any()) return AccountProblems.Validation();
         }
-        // The export slice replaces this with the streamed ZIP (contract section 4).
-        return new ApiProblemResult(StatusCodes.Status501NotImplemented, "not_implemented", "Not available yet.", "Not available yet.");
+        // step 8, contract section 4 "before the first byte": the per-user limits first (section 5), then the service's size pre-check
+        var decision = limiter.TryAcquire(caller.UserId);
+        if (decision.Lease is not { } lease)
+        {
+            http.Response.Headers.RetryAfter = decision.RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return AccountProblems.RateLimited();
+        }
+        using (lease) return await export.RunAsync(http, caller.UserId);
     }
 
     // ---------------------------------------------------------------- POST /me/erasure
@@ -168,6 +174,7 @@ internal static class AccountProblems
     public const string ConflictText = "The resource was changed by another request.";
     public const string PayloadTooLargeText = "The request body is too large.";
     public const string UnsupportedText = "Unsupported media type.";
+    public const string ExportTooLargeText = "Your data is too large to download in one file.";
 
     private static IResult P(int status, string code, string text) => new ApiProblemResult(status, code, text, text);
 
@@ -178,4 +185,7 @@ internal static class AccountProblems
     public static IResult ConcurrencyConflict() => P(409, "concurrency_conflict", ConflictText);
     public static IResult PayloadTooLarge() => P(413, "payload_too_large", PayloadTooLargeText);
     public static IResult UnsupportedMediaType() => P(415, "unsupported_media_type", UnsupportedText);
+    public static IResult ExportTooLarge() => P(413, "export_too_large", ExportTooLargeText);
+    /// <summary>The host's own 429 body (no detail), so an in-process export refusal reads like a bucket refusal; the caller sets Retry-After.</summary>
+    public static IResult RateLimited() => Problems.ForStatus(StatusCodes.Status429TooManyRequests);
 }

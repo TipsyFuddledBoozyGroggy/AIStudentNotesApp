@@ -3,9 +3,9 @@ using System.Collections.Concurrent;
 namespace Tether.Identity.Account;
 
 /// <summary>
-/// Contract section 4 last line: "An erasure of the same user aborts an export in flight." The export slice registers each running export here
-/// (its cancellation source); erasure calls <see cref="AbortUser"/> after its commit. In-process, like the other registries (single replica,
-/// ADR-020d). Until the export slice lands nothing registers, so <see cref="AbortUser"/> finds nothing.
+/// Contract section 4 last line: "An erasure of the same user aborts an export in flight." <see cref="ExportService"/> registers each running
+/// export here (a cancellation source of its own, linked into its budget); erasure calls <see cref="AbortUser"/> after its commit, which ends the export's stream without
+/// the end record. In-process, like the other registries (single replica, ADR-020d).
 /// </summary>
 internal sealed class ExportAbortRegistry
 {

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tether.invalid/account.v1/export-account.schema.json",
+  "title": "data/account.json (inside the export ZIP)",
+  "description": "The account part of the export (contract section 4; ADR-021 section 3.1). Only ever inside the ZIP body, never in a response body, header or log line (contract section 1). exportedAt equals the manifest's generatedAt. signInProvider is the kind of sign-in the account was made with; schoolOrWorkAccount is the stored flag hosted_domain_present (Google reported a school or work domain at the last sign-in; the domain itself is never stored), null for a development account. No user id, external subject, login session, cookie or key is ever in this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["exportedAt", "account"],
+  "properties": {
+    "exportedAt": { "$ref": "account-common.schema.json#/$defs/instant" },
+    "account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["displayName", "email", "createdAt", "signInProvider", "schoolOrWorkAccount"],
+      "properties": {
+        "displayName": { "type": "string", "maxLength": 200 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 320, "pattern": "^[^@\\s]+@[^@\\s]+(?![\\s\\S])" },
+        "createdAt": { "$ref": "account-common.schema.json#/$defs/instant" },
+        "signInProvider": { "enum": ["google", "dev"] },
+        "schoolOrWorkAccount": { "type": ["boolean", "null"] }
+      }
+    }
+  }
+}

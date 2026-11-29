@@ -1,0 +1,412 @@
+{
+  "lecture": {
+    "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f01",
+    "courseId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f02",
+    "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+    "state": "Stopped",
+    "startedAt": "2026-11-29T10:15:00Z",
+    "stoppedAt": "2026-11-29T11:00:00+01:00",
+    "demoSource": false,
+    "stateHistory": [
+      {
+        "seq": 1,
+        "state": "Active",
+        "reason": null,
+        "occurredAt": "2026-11-29T10:15:00Z"
+      },
+      {
+        "seq": 2,
+        "state": "Paused",
+        "reason": "auto_pause_no_audio",
+        "occurredAt": "2026-11-29T10:16:30.125Z"
+      },
+      {
+        "seq": 3,
+        "state": "Active",
+        "reason": null,
+        "occurredAt": "2026-11-29T10:16:30.125Z"
+      },
+      {
+        "seq": 4,
+        "state": "Stopped",
+        "reason": "user",
+        "occurredAt": "2026-11-29T11:00:00+01:00"
+      }
+    ]
+  },
+  "consent": {
+    "records": [
+      {
+        "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f04",
+        "kind": "mic_recording",
+        "textVersion": "consent-2026-10.draft",
+        "courseAttested": true,
+        "acknowledgedAt": "2026-11-29T10:15:00Z"
+      }
+    ],
+    "events": [
+      {
+        "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f05",
+        "consentRecordId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f04",
+        "kind": "Start",
+        "textVersion": "consent-2026-10.draft",
+        "occurredAt": "2026-11-29T10:15:00Z"
+      },
+      {
+        "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f06",
+        "consentRecordId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f04",
+        "kind": "Stop",
+        "textVersion": "consent-2026-10.draft",
+        "occurredAt": "2026-11-29T11:00:00+01:00"
+      }
+    ]
+  },
+  "transcript": {
+    "events": [
+      {
+        "seq": 1,
+        "kind": "Final",
+        "segmentNo": 0,
+        "startMs": 0,
+        "endMs": 2000,
+        "text": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+        "confidence": 0.92,
+        "provider": "replay",
+        "occurredAt": "2026-11-29T10:15:00Z"
+      },
+      {
+        "seq": 2,
+        "kind": "Final",
+        "segmentNo": 1,
+        "startMs": 2000,
+        "endMs": 4000,
+        "text": "Second segment.",
+        "confidence": null,
+        "provider": "replay",
+        "occurredAt": "2026-11-29T10:15:00Z"
+      },
+      {
+        "seq": 3,
+        "kind": "Correction",
+        "segmentNo": 1,
+        "revision": 2,
+        "supersedes": 1,
+        "text": "Second segment, corrected.",
+        "occurredAt": "2026-11-29T10:16:30.125Z"
+      },
+      {
+        "seq": 4,
+        "kind": "Gap",
+        "fromMs": 4000,
+        "toMs": 9000,
+        "reason": "paused",
+        "occurredAt": "2026-11-29T10:16:30.125Z"
+      },
+      {
+        "seq": 5,
+        "kind": "Gap",
+        "fromMs": 9000,
+        "toMs": 9000,
+        "reason": "network",
+        "occurredAt": "2026-11-29T10:16:30.125Z"
+      }
+    ]
+  },
+  "ai": {
+    "label": "AI notes",
+    "summaries": [
+      {
+        "revision": 1,
+        "kind": "Delta",
+        "status": "Draft",
+        "basedOnSeq": 2,
+        "sourceFromSeq": 1,
+        "sourceToSeq": 2,
+        "coveredFromMs": 0,
+        "coveredToMs": 4000,
+        "tldr": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "topics": [
+          {
+            "key": "Mitosis",
+            "text": "Mitosis has four phases.",
+            "citations": [
+              {
+                "segmentId": "seg_1",
+                "startMs": 2000
+              }
+            ]
+          }
+        ],
+        "terms": [
+          "mitosis",
+          "prophase"
+        ],
+        "citations": [
+          {
+            "segmentId": "seg_1",
+            "startMs": 2000
+          }
+        ],
+        "model": "mock-extractive",
+        "promptVersion": "summary.v3",
+        "createdAt": "2026-11-29T10:15:00Z"
+      },
+      {
+        "revision": 2,
+        "kind": "Compaction",
+        "status": "Final",
+        "basedOnSeq": 5,
+        "sourceFromSeq": 1,
+        "sourceToSeq": 5,
+        "coveredFromMs": 0,
+        "coveredToMs": 9000,
+        "tldr": "Final.",
+        "topics": [],
+        "terms": [],
+        "citations": [],
+        "model": "mock-extractive",
+        "promptVersion": "summary.v3",
+        "createdAt": "2026-11-29T11:00:00+01:00"
+      }
+    ],
+    "recaps": [
+      {
+        "recap": {
+          "catchUpId": "cu_3",
+          "windowMinutes": 5,
+          "text": "Mitosis has four phases.\n- Prophase first.",
+          "citations": [
+            {
+              "segmentId": "seg_3",
+              "startMs": 12000
+            }
+          ],
+          "kind": "Ai",
+          "aiState": "Ready",
+          "coveredFromMs": 0,
+          "coveredToMs": 300000,
+          "source": "mock",
+          "nowDiscussing": {
+            "text": "Mitosis has four phases.",
+            "basis": "lecture",
+            "citations": [
+              {
+                "segmentId": "seg_3",
+                "startMs": 12000
+              }
+            ]
+          },
+          "shortCatchUp": [
+            {
+              "text": "Prophase first.",
+              "basis": "lecture",
+              "citations": [
+                {
+                  "segmentId": "seg_3",
+                  "startMs": 12000
+                }
+              ]
+            }
+          ],
+          "detail": [
+            {
+              "text": "Chromosomes condense.",
+              "basis": "lecture",
+              "citations": [
+                {
+                  "segmentId": "seg_3",
+                  "startMs": 12000
+                }
+              ],
+              "whyItMatters": "Exam topic."
+            }
+          ],
+          "keyTerms": [
+            {
+              "term": "Mitosis",
+              "definition": "Cell division.",
+              "basis": "general_knowledge",
+              "citations": []
+            }
+          ],
+          "clarifyingQuestions": [
+            "What happens in metaphase?"
+          ],
+          "confidence": "medium",
+          "gaps": [
+            "Some statements could not be matched to the transcript and are marked uncertain."
+          ]
+        },
+        "model": "mock-extractive",
+        "promptVersion": "catchup.v2",
+        "createdAt": "2026-11-29T10:15:00Z",
+        "updatedAt": "2026-11-29T10:16:30.125Z"
+      },
+      {
+        "recap": {
+          "catchUpId": "cu_2",
+          "windowMinutes": 2,
+          "text": "Extract.",
+          "citations": [],
+          "kind": "Extractive",
+          "aiState": "NotNeeded",
+          "coveredFromMs": 0,
+          "coveredToMs": 60000
+        },
+        "model": null,
+        "promptVersion": null,
+        "createdAt": "2026-11-29T10:15:00Z",
+        "updatedAt": "2026-11-29T10:15:00Z"
+      }
+    ],
+    "notes": [
+      {
+        "id": "nt_0192f0a1b2c34d5e8f9a0b1c2d3e4f50",
+        "revision": 1,
+        "state": "Ready",
+        "requestedAt": "2026-11-29T10:16:30.125Z",
+        "startedAt": "2026-11-29T10:16:30.125Z",
+        "completedAt": "2026-11-29T11:00:00+01:00",
+        "sections": [
+          {
+            "heading": "Mitosis has four phases",
+            "bullets": [
+              {
+                "text": "Mitosis has four phases.",
+                "citations": [
+                  {
+                    "segmentId": "seg_1",
+                    "startMs": 2000
+                  }
+                ]
+              },
+              {
+                "text": "Prophase comes first.",
+                "citations": [
+                  {
+                    "segmentId": "seg_2",
+                    "startMs": 4000
+                  },
+                  {
+                    "segmentId": "seg_3",
+                    "startMs": 6000
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "coveredFromMs": 0,
+        "coveredToMs": 9000,
+        "sourceFromSeq": 1,
+        "sourceToSeq": 5,
+        "truncated": true,
+        "finalSummaryRevision": 2,
+        "finalSummaryState": "Ready",
+        "model": "mock-extractive",
+        "promptVersion": "notes.v2",
+        "noticeVersion": "notes-notice.draft-1"
+      },
+      {
+        "id": "nt_0192f0a1b2c34d5e8f9a0b1c2d3e4f51",
+        "revision": 2,
+        "state": "Pending",
+        "requestedAt": "2026-11-29T11:00:00+01:00",
+        "startedAt": null,
+        "completedAt": null,
+        "sections": [],
+        "coveredFromMs": null,
+        "coveredToMs": null,
+        "sourceFromSeq": null,
+        "sourceToSeq": null,
+        "truncated": false,
+        "finalSummaryRevision": null,
+        "finalSummaryState": null,
+        "model": null,
+        "promptVersion": null,
+        "noticeVersion": "notes-notice.draft-1"
+      }
+    ]
+  },
+  "docs": {
+    "demoDocs": [
+      {
+        "id": "ddc_0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f77",
+        "title": "Cell division - Nov 5",
+        "blocks": [
+          {
+            "kind": "heading",
+            "level": 1,
+            "text": "Cell division - Nov 5"
+          },
+          {
+            "kind": "heading",
+            "level": 2,
+            "text": "Mitosis has four phases"
+          },
+          {
+            "kind": "bullet",
+            "text": "Mitosis has four phases.",
+            "citations": [
+              {
+                "startMs": 2000
+              }
+            ]
+          },
+          {
+            "kind": "bullet",
+            "text": "Prophase comes first.",
+            "citations": [
+              {
+                "startMs": 4000
+              },
+              {
+                "startMs": 6000
+              }
+            ]
+          },
+          {
+            "kind": "paragraph",
+            "text": "Made by Tether from your lecture notes. Test routine, not an AI model: treat as estimates and check them against the transcript."
+          }
+        ],
+        "version": 2,
+        "createdAt": "2026-11-29T10:16:30.125Z",
+        "updatedAt": "2026-11-29T11:00:00+01:00",
+        "originExportId": "dxp_0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f09"
+      }
+    ],
+    "exports": [
+      {
+        "id": "dxp_0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f09",
+        "notesId": "nt_0192f0a1b2c34d5e8f9a0b1c2d3e4f50",
+        "provider": "demo_docs",
+        "mode": "create",
+        "status": "succeeded",
+        "outcome": "created",
+        "contentDigest": "cd_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "docId": "ddc_0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f77",
+        "docVersion": 1,
+        "attempt": 1,
+        "errorCode": null,
+        "createdAt": "2026-11-29T10:16:30.125Z",
+        "completedAt": "2026-11-29T10:16:30.125Z"
+      },
+      {
+        "id": "dxp_0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f0a",
+        "notesId": null,
+        "provider": "demo_docs",
+        "mode": "update",
+        "status": "failed",
+        "outcome": "failed",
+        "contentDigest": null,
+        "docId": null,
+        "docVersion": null,
+        "attempt": 5,
+        "errorCode": "rate_limited",
+        "createdAt": "2026-11-29T11:00:00+01:00",
+        "completedAt": null
+      }
+    ]
+  }
+}

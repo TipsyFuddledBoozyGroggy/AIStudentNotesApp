@@ -1,0 +1,15 @@
+{
+  "courses": [
+    {
+      "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f02",
+      "name": "",
+      "code": null,
+      "term": null,
+      "instructor": null,
+      "color": null,
+      "createdAt": "2026-11-29T10:15:00Z",
+      "updatedAt": "2026-11-29T10:15:00Z",
+      "archivedAt": null
+    }
+  ]
+}

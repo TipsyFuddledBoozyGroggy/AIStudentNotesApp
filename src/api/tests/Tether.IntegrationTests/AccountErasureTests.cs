@@ -40,6 +40,10 @@ public static class AccountSchemas
             schemas[Path.GetFileName(f)[..^".schema.json".Length]] = s;
             options.SchemaRegistry.Register(s);
         }
+        // the export file schemas (export-*) reference these folders by $id
+        foreach (var folder in new[] { "lecture.v1", "syllabus.v1", "docs.export.v1" })
+            foreach (var f in Directory.GetFiles(Path.Combine(Path.GetDirectoryName(dir)!, folder), "*.schema.json"))
+                options.SchemaRegistry.Register(JsonSchema.FromText(File.ReadAllText(f)));
         return (options, schemas);
     });
 
@@ -266,7 +270,7 @@ public class AccountErasureTests(AccountErasureFactory f) : NotesTestBase(f), IC
     }
 
     [Fact]
-    public async Task Export_runs_every_check_of_section_1_including_fetch_metadata_after_the_session_and_answers_501_until_the_export_slice()
+    public async Task Export_runs_every_check_of_section_1_including_fetch_metadata_after_the_session_with_the_real_per_minute_bucket()
     {
         var a = await NewActorAsync();
         HttpRequestMessage Export(string? body = "{}", string? site = null, string type = "application/json")
@@ -282,13 +286,22 @@ public class AccountErasureTests(AccountErasureFactory f) : NotesTestBase(f), IC
             await AccountSchemas.AssertProblemAsync(await (await NewActorAsync()).Client.SendAsync(Export(site: site, type: "text/plain")), HttpStatusCode.Forbidden, "csrf_failed"); // 4 before 5
         await AccountSchemas.AssertProblemAsync(await a.Client.SendAsync(Export(new string('x', 2048), type: "text/plain")), HttpStatusCode.UnsupportedMediaType, "unsupported_media_type");
         await AccountSchemas.AssertProblemAsync(await a.Client.SendAsync(Export("{" + new string(' ', 1100) + "}")), HttpStatusCode.RequestEntityTooLarge, "payload_too_large");
-        await AccountSchemas.AssertProblemAsync(await a.Client.SendAsync(Export()), HttpStatusCode.TooManyRequests, "rate_limited");
+        var limited = await a.Client.SendAsync(Export());
+        await AccountSchemas.AssertProblemAsync(limited, HttpStatusCode.TooManyRequests, "rate_limited");
+        Assert.True(int.Parse(limited.Headers.GetValues("Retry-After").Single()) > 0);
+        Assert.Equal(HttpStatusCode.Created, (await a.Client.PostAsJsonAsync(Api + "/courses", new { name = "Still writable" })).StatusCode); // the export's own bucket
         var b = await NewActorAsync();
         await AccountSchemas.AssertProblemAsync(await b.Client.SendAsync(Export("""{"include":"all"}""")), HttpStatusCode.BadRequest, "validation_failed");
         await AccountSchemas.AssertProblemAsync(await b.Client.SendAsync(Export("[]")), HttpStatusCode.BadRequest, "validation_failed");
         var c = await NewActorAsync();
         foreach (var site in new[] { "same-origin", "none" })
-            Assert.Equal(HttpStatusCode.NotImplemented, (await c.Client.SendAsync(Export(site: site))).StatusCode);
+        {
+            var ok = await c.Client.SendAsync(Export(site: site));
+            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+            Assert.Equal("application/zip", ok.Content.Headers.ContentType?.MediaType);
+        }
+        // the third export of the minute is the bucket's 429, whatever the body
+        await AccountSchemas.AssertProblemAsync(await c.Client.SendAsync(Export(site: "same-origin")), HttpStatusCode.TooManyRequests, "rate_limited");
     }
 
     // ================================================================ route checks (contract section 3 (a), (b))

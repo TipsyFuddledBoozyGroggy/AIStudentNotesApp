@@ -1,0 +1,16 @@
+{
+  "lectures": {
+    "audit": [],
+    "consentRecords": [],
+    "consentEvents": []
+  },
+  "ai": {
+    "usage": []
+  },
+  "docs": {
+    "audit": []
+  },
+  "syllabus": {
+    "audit": []
+  }
+}

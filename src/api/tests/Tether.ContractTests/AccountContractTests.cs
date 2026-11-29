@@ -5,10 +5,11 @@ using Json.Schema;
 namespace Tether.ContractTests;
 
 /// <summary>
-/// account.v1 (docs/API_CONTRACTS_ACCOUNT.md, FROZEN, ADR-021 as amended by LD-2026-11-29): schema and fixture checks for the API part.
-/// Fixtures live in account.v1/fixtures/{valid,invalid}, named "{schema-basename}--{case}.json". The export file schemas (contract section 7,
-/// export-*) come with the export slice; until then the folder must not pretend to have them. Behaviour (check order, the transaction, the
-/// sweep) is tested in Tether.IntegrationTests (AccountErasureTests, DeletionAndExportSweepTests).
+/// account.v1 (docs/API_CONTRACTS_ACCOUNT.md, FROZEN, ADR-021 as amended by LD-2026-11-29): schema and fixture checks for the API schemas
+/// (account-*) and the export file schemas (export-*, contract section 7). Fixtures live in account.v1/fixtures/{valid,invalid}, named
+/// "{schema-basename}--{case}.json". The export schemas reference lecture.v1, syllabus.v1 and docs.export.v1 by $id, so the registry loads
+/// those folders too. Behaviour (check order, the transaction, the sweep, the archive) is tested in Tether.IntegrationTests
+/// (AccountErasureTests, AccountExportTests, DeletionAndExportSweepTests).
 /// </summary>
 public sealed partial class AccountContractTests
 {
@@ -63,8 +64,21 @@ public sealed partial class AccountContractTests
             schemas[Path.GetFileName(file)[..^".schema.json".Length]] = schema;
             options.SchemaRegistry.Register(schema);
         }
+        // the export file schemas $ref these by $id (citations, catch-up, notes sections, the syllabus export, Demo Doc blocks)
+        foreach (var folder in ReferencedFolders)
+            foreach (var file in Directory.GetFiles(Path.Combine(ContractsDir, folder), "*.schema.json"))
+                options.SchemaRegistry.Register(JsonSchema.FromText(File.ReadAllText(file)));
         return (options, schemas);
     }
+
+    private static readonly string[] ReferencedFolders = ["lecture.v1", "syllabus.v1", "docs.export.v1"];
+
+    private static readonly string[] ApiSchemas =
+        ["account-common", "account-data-controls", "account-erasure-request", "account-erasure-response", "account-export-request", "account-problem"];
+
+    /// <summary>Contract section 7, in the document's order.</summary>
+    private static readonly string[] ExportSchemas =
+        ["export-manifest", "export-account", "export-courses", "export-lecture", "export-syllabus", "export-records"];
 
     private static IEnumerable<string> SchemaNames() =>
         Directory.GetFiles(SchemaDir, "*.schema.json").Select(f => Path.GetFileName(f)[..^".schema.json".Length]).Order(StringComparer.Ordinal);
@@ -95,10 +109,10 @@ public sealed partial class AccountContractTests
     public void Invalid_fixture_fails(string file) => Assert.False(Validate(file, "invalid"), $"{file} should be rejected");
 
     [Fact]
-    public void The_folder_has_the_six_api_schemas_with_their_ids_and_each_has_valid_and_invalid_fixtures()
+    public void The_folder_has_the_six_api_and_six_export_schemas_with_their_ids_and_each_has_valid_and_invalid_fixtures()
     {
         var names = SchemaNames().ToList();
-        Assert.Equal(["account-common", "account-data-controls", "account-erasure-request", "account-erasure-response", "account-export-request", "account-problem"], names);
+        Assert.Equal(ApiSchemas.Concat(ExportSchemas).Order(StringComparer.Ordinal), names);
         foreach (var n in names)
         {
             Assert.Equal($"https://schemas.tether.invalid/account.v1/{n}.schema.json", Schema(n)["$id"]!.GetValue<string>());
@@ -112,21 +126,80 @@ public sealed partial class AccountContractTests
     }
 
     [Fact]
-    public void The_export_file_schemas_of_section_7_are_listed_as_to_come_and_are_not_faked()
+    public void Every_schema_section_7_names_exists_is_in_the_readme_and_each_export_schema_has_a_maximal_valid_fixture()
     {
         var doc = Section(DocText(), "## 7. Schemas", "## 8.");
         var exportSchemas = ExportSchemaPattern().Matches(doc).Select(m => m.Groups[1].Value).Distinct().ToList();
-        Assert.Equal(["export-manifest", "export-account", "export-courses", "export-lecture", "export-syllabus", "export-records"], exportSchemas);
+        Assert.Equal(ExportSchemas, exportSchemas);
+        Assert.Equal(ApiSchemas.Where(n => n != "account-common").Order(StringComparer.Ordinal),
+            ApiSchemaPattern().Matches(doc).Select(m => m.Groups[1].Value).Where(n => n != "account-common").Distinct().Order(StringComparer.Ordinal));
         var readme = File.ReadAllText(Path.Combine(SchemaDir, "README.md"));
-        var toCome = readme[readme.IndexOf("To come", StringComparison.Ordinal)..];
-        foreach (var s in exportSchemas)
+        Assert.DoesNotContain("To come", readme, StringComparison.Ordinal);
+        foreach (var s in ApiSchemas.Concat(ExportSchemas))
         {
-            Assert.Contains("`" + s + "`", toCome);
-            Assert.False(File.Exists(Path.Combine(SchemaDir, s + ".schema.json")), s + " exists: remove it from the 'to come' list and from this test");
+            Assert.True(File.Exists(Path.Combine(SchemaDir, s + ".schema.json")), s + " is named in section 7 but missing");
+            Assert.Contains(s + ".schema.json", readme);
         }
-        // every API schema the document names exists
-        foreach (Match m in ApiSchemaPattern().Matches(doc))
-            Assert.True(File.Exists(Path.Combine(SchemaDir, m.Groups[1].Value + ".schema.json")), m.Groups[1].Value + " is named in section 7 but missing");
+        // "Fixtures include a maximal export (one file per schema)"
+        foreach (var s in ExportSchemas)
+            Assert.True(File.Exists(Path.Combine(FixtureDir, "valid", s + "--maximal.json")), s + " has no maximal valid fixture");
+    }
+
+    [Fact]
+    public void The_maximal_fixtures_fill_every_member_and_every_array_the_schema_names()
+    {
+        // A maximal fixture that leaves a member out or an array empty proves nothing about it: walk schema and fixture together.
+        var (options, schemas) = Registry.Value;
+        foreach (var s in ExportSchemas)
+        {
+            var fixture = JsonNode.Parse(File.ReadAllText(Path.Combine(FixtureDir, "valid", s + "--maximal.json")))!;
+            var missing = new List<string>();
+            var filled = new HashSet<string>();
+            var empty = new HashSet<string>();
+            var root = Schema(s).AsObject();
+            void Walk(JsonNode? schemaNode, JsonNode? value, string where, int depth)
+            {
+                if (schemaNode is not JsonObject so || depth > 16) return;
+                if (so["$ref"] is JsonValue r && r.GetValue<string>() is { } refText && refText.StartsWith("#/$defs/", StringComparison.Ordinal))
+                {
+                    Walk(root["$defs"]![refText["#/$defs/".Length..]], value, where, depth + 1);
+                    return;
+                }
+                if (so["properties"] is JsonObject props && value is JsonObject vo)
+                    foreach (var p in props)
+                    {
+                        // export-syllabus: canonicalText and canonicalTextRemovedAt are exclusive; the maximal fixture carries the text
+                        if (!vo.ContainsKey(p.Key)) { if (!(s == "export-syllabus" && p.Key == "canonicalTextRemovedAt")) missing.Add(where + "/" + p.Key); continue; }
+                        Walk(p.Value, vo[p.Key], where + "/" + p.Key, depth + 1);
+                    }
+                if (so["items"] is JsonObject items && value is JsonArray va)
+                {
+                    (va.Count == 0 ? empty : filled).Add(where + "[]");
+                    foreach (var v in va) Walk(items, v, where + "[]", depth + 1);
+                }
+            }
+            Walk(root, fixture, s, 0);
+            missing.AddRange(empty.Except(filled).Select(p => p + " is never filled"));
+            Assert.True(missing.Count == 0, s + " maximal fixture leaves out: " + string.Join(", ", missing));
+            Assert.True(schemas[s].Evaluate(fixture, options).IsValid, s + " maximal fixture is not valid");
+        }
+    }
+
+    [Fact]
+    public void The_lecture_file_has_one_member_per_module_part_and_the_ai_label_and_format_are_the_contract_texts()
+    {
+        Assert.Equal(["lecture", "consent", "transcript", "ai", "docs"],
+            Schema("export-lecture")["required"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray());
+        var export = Section(DocText(), "## 4. Export", "## 5.");
+        Assert.Equal("made by AI from your transcript", Schema("export-lecture")["$defs"]!["ai"]!["properties"]!["label"]!["const"]!.GetValue<string>());
+        Assert.Contains("\"made by AI from your transcript\"", export);
+        Assert.Equal("tether.export.v1", Schema("export-manifest")["properties"]!["format"]!["const"]!.GetValue<string>());
+        Assert.True(Schema("export-manifest")["properties"]!["complete"]!["const"]!.GetValue<bool>());
+        Assert.Contains("`tether.export.v1`", export);
+        // AI usage leaves out reserved rows (contract section 4): the outcome enum of the records file has no 'reserved'
+        var outcomes = Schema("export-records")["properties"]!["ai"]!["properties"]!["usage"]!["items"]!["properties"]!["outcome"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+        Assert.DoesNotContain("reserved", outcomes);
+        Assert.Contains("ok", outcomes);
     }
 
     [Fact]
@@ -228,11 +301,40 @@ public sealed partial class AccountContractTests
             }
             else if (node is JsonArray a) foreach (var i in a) Walk(i, schema);
         }
-        foreach (var n in SchemaNames()) Walk(Schema(n), n);
+        foreach (var n in ApiSchemas) Walk(Schema(n), n);
         Assert.True(found.Count == 0, "forbidden property: " + string.Join(", ", found));
         // the problem body has exactly the host's members (title is the fixed text pinned per code above, never free text)
         Assert.Equal(["code", "detail", "status", "title", "traceId", "type"],
             Schema("account-problem")["properties"]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void No_export_file_schema_can_carry_a_user_id_login_session_ticket_idempotency_key_hash_cookie_or_key_ring_entry()
+    {
+        // Contract section 4: the ZIP never contains a login-session id, ticket hash, idempotency hash, cookie, key-ring entry or another
+        // user's id. The export files do carry the student's own names and text (section 1: "except inside the ZIP body itself").
+        var banned = new[] { "userId", "user", "user_id", "ownerId", "externalSubject", "subject", "sub", "loginSessionId", "authSessionId", "sessionCookie",
+            "cookie", "token", "tokenHash", "ticket", "ticketId", "keyHash", "fingerprint", "fingerprintHmac", "idempotencyKey", "contentHmac", "hmac",
+            "xml", "friendlyName", "keyRing", "stateHash", "binderHash", "leaseOwner", "pressId", "subjectId", "rowVersion", "secret", "password" };
+        var found = new List<string>();
+        var refs = new List<string>();
+        void Walk(JsonNode? node, string schema)
+        {
+            if (node is JsonObject o)
+            {
+                if (o["properties"] is JsonObject props)
+                    foreach (var p in props)
+                        if (banned.Contains(p.Key, StringComparer.OrdinalIgnoreCase)) found.Add(schema + ":" + p.Key);
+                if (o["$ref"] is JsonValue r) refs.Add(r.GetValue<string>());
+                foreach (var kv in o) Walk(kv.Value, schema);
+            }
+            else if (node is JsonArray a) foreach (var i in a) Walk(i, schema);
+        }
+        foreach (var n in ExportSchemas) Walk(Schema(n), n);
+        Assert.True(found.Count == 0, "forbidden property: " + string.Join(", ", found));
+        // and no export schema reaches outside its own folder and the three it names
+        Assert.All(refs, r => Assert.True(r.StartsWith("#/", StringComparison.Ordinal) || r.StartsWith("account-common.schema.json#", StringComparison.Ordinal)
+            || ReferencedFolders.Any(f => r.StartsWith("https://schemas.tether.invalid/" + f + "/", StringComparison.Ordinal)), r));
     }
 
     [Fact]

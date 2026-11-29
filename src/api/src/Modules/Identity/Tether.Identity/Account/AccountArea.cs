@@ -9,7 +9,8 @@ namespace Tether.Identity.Account;
 
 /// <summary>
 /// account.v1 (docs/API_CONTRACTS_ACCOUNT.md, frozen): "Your data" routes. Registration and limits for the area; the routes are in
-/// <see cref="AccountEndpoints"/>, erasure in <see cref="ErasureService"/>. Everything here is internal to Identity.
+/// <see cref="AccountEndpoints"/>, erasure in <see cref="ErasureService"/>, the export in <see cref="ExportService"/>. Everything here is
+/// internal to Identity.
 /// </summary>
 internal static class AccountArea
 {
@@ -24,12 +25,19 @@ internal static class AccountArea
     [
         ("RateLimiting:AccountErasurePermitPerMinute", 3),
         ("RateLimiting:AccountExportPermitPerMinute", 2),
+        // contract section 5: the export's in-process limits (ExportLimiter); 1 in flight per user is fixed, not configurable
+        ("RateLimiting:AccountExportInFlightTotal", 2),
+        ("RateLimiting:AccountExportPerHour", 5),
     ];
 
     public static void AddServices(IServiceCollection services, IConfiguration config)
     {
         services.AddSingleton(AccountOptions.From(config));
         services.AddSingleton<ExportAbortRegistry>();
+        services.AddSingleton(ExportOptions.From(config));
+        services.AddSingleton<ExportLimiter>();
+        services.AddScoped<ExportService>();
+        services.AddScoped<Tether.SharedKernel.Account.IAccountDataExporter, IdentityAccountExporter>();
         services.AddSingleton(sp => new ErasureLedger(sp.GetRequiredService<DerivedKeys>().Derive(DerivedKeys.Labels.ErasureLedger)));
         services.AddScoped<ErasureService>();
     }
