@@ -192,6 +192,8 @@ New codes `reauth_required` and `export_too_large` are additive in `v1`. `google
 
 ## 11. Open questions for the PO (plain words)
 
+**Answered 2026-11-29 (PO-20cl), each with the recommended option:** (1) yes, a sign-in within 10 minutes; (2) a new, empty account, no marker kept, the PO removes invites by hand; (3) the three lines are used as DRAFT; (4) no operator script now, a must-do before open sign-up. The questions as asked:
+
 1. **Sign in again before deleting?** Before "Delete everything", should Tether ask the student to sign in with Google again (usually one click), so someone using a laptop left open cannot delete the account? Recommended: yes. If no, the steps stay exactly as approved: a page, a dialog, then signed out.
 2. **Coming back after deleting.** A student who deletes their account can sign in again later and gets a new, empty account, because they are still on your Google test-user list. Is that what you want, or should deleting also mean they need a new invite from you?
 3. **New wording.** Three new lines are needed beyond the approved draft: Demo Docs in the "what gets deleted" list, "Sign in with Google again to continue", and "Your account is closed. Tether is finishing the delete." OK to use them as DRAFT?
