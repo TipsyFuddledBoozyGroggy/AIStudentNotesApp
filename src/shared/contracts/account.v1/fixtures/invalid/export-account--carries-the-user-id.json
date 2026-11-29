@@ -1,0 +1,11 @@
+{
+  "exportedAt": "2026-11-29T10:16:30.125Z",
+  "account": {
+    "displayName": "Sample Student",
+    "email": "sample.student@example.invalid",
+    "createdAt": "2026-11-29T10:15:00Z",
+    "signInProvider": "google",
+    "schoolOrWorkAccount": true,
+    "userId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f07"
+  }
+}

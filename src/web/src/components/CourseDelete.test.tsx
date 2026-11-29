@@ -59,6 +59,18 @@ describe("Delete this course", () => {
     expect(screen.queryByRole("button", { name: /hide/i })).toBeNull();
   });
 
+  it("the section links to Settings as 'Your data' (ADR-021 section 7; the link names the place, not an action); also while recording", async () => {
+    const first = setup();
+    const link = await screen.findByRole("link", { name: "Your data" });
+    expect(link).toHaveAttribute("href", "/settings");
+    expect(screen.getByRole("region", { name: C.section })).toContainElement(link);
+    expect(await axeViolations(first.container)).toEqual([]);
+    first.unmount();
+    setup({ sessions: [[ses("Active")]] });
+    expect(await screen.findByText(C.blocked)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Your data" })).toHaveAttribute("href", "/settings");
+  });
+
   it.each(["Active", "Paused"] as const)("while a lecture is %s the button is not shown; one plain line says why", async (state) => {
     setup({ sessions: [[ses("Stopped"), ses(state)]] });
     expect(await screen.findByText(C.blocked)).toBeInTheDocument();

@@ -40,6 +40,11 @@ public static class LecturesModule
         builder.Services.AddScoped<ISessionEventReader>(sp => sp.GetRequiredService<SessionPortsService>());
         builder.Services.AddScoped<ISessionSequencer>(sp => sp.GetRequiredService<SessionPortsService>());
         builder.Services.AddScoped<ISessionAuditLog, SessionAuditLog>();
+        // account.v1 section 3: erasure participant (live re-check under the user lock, evidence purge, cancel-only after commit) and the live-lecture read
+        builder.Services.AddScoped<LecturesErasureParticipant>();
+        builder.Services.AddScoped<Tether.SharedKernel.Account.IAccountErasureParticipant>(sp => sp.GetRequiredService<LecturesErasureParticipant>());
+        builder.Services.AddScoped<Tether.SharedKernel.Account.IAccountLiveLecture>(sp => sp.GetRequiredService<LecturesErasureParticipant>());
+        builder.Services.AddScoped<Tether.SharedKernel.Account.IAccountDataExporter, LecturesAccountExporter>(); // account.v1 section 4
         builder.Services.AddScoped<IDocsSessionSource, DocsSessionSource>(); // Docs export: title, state and start of the ambient user's lecture (DXD-17)
         builder.Services.AddScoped<SessionLifecycleJob>();
         var jobSeconds = Math.Max(1, builder.Configuration.GetValue("Lectures:LifecycleJobSeconds", 30));

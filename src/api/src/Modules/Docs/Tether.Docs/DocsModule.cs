@@ -41,6 +41,7 @@ public static class DocsModule
         builder.Services.AddScoped<DemoFaultContext>();
         builder.Services.AddScoped<IDocsProvider, DemoDocsProvider>();
         builder.Services.AddScoped<DocsExportService>();
+        builder.Services.AddScoped<Tether.SharedKernel.Account.IAccountDataExporter, DocsAccountExporter>(); // account.v1 section 4
         return builder;
     }
 

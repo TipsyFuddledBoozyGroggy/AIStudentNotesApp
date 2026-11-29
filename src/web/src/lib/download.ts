@@ -6,8 +6,21 @@
  */
 export function downloadTextFile(text: string, name: string, type: string): boolean {
   try {
+    return downloadBlob(new Blob([text], { type }), name);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Saves a Blob as a file the same way (the account export ZIP, account.v1 section 4). The Blob is handed to the browser
+ * as it is: nothing here reads or changes it. `revokeAfterMs` is how long the local Blob URL stays valid after the
+ * click; a large file gets longer, because some browsers still read from the URL while they save.
+ */
+export function downloadBlob(blob: Blob, name: string, revokeAfterMs = 1000): boolean {
+  try {
     if (typeof URL.createObjectURL !== "function") return false;
-    const url = URL.createObjectURL(new Blob([text], { type }));
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = name;
@@ -15,7 +28,7 @@ export function downloadTextFile(text: string, name: string, type: string): bool
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => URL.revokeObjectURL(url), revokeAfterMs);
     return true;
   } catch {
     return false;

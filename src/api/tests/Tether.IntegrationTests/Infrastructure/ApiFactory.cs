@@ -172,6 +172,25 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>
+    /// Deletes a user by raw SQL the only way the evidence guard allows (account.v1 section 3, Lectures M011 and Syllabus S004): the user delete
+    /// and both evidence purges in ONE transaction. A user delete without the purges fails at commit once the user has any evidence row.
+    /// For tests that need a user gone without going through <c>POST /me/erasure</c>; the erasure route itself is tested through the endpoint.
+    /// </summary>
+    public async Task EraseUserBySqlAsync(Guid userId)
+    {
+        await using var conn = new NpgsqlConnection(ConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        foreach (var sql in new[] { "delete from identity.users where id = @u", "select lectures.purge_evidence(@u)", "select syllabus.purge_evidence(@u)" })
+        {
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
+            cmd.Parameters.AddWithValue("u", userId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await tx.CommitAsync();
+    }
+
     /// <summary>Signs in via the dev login and returns a client carrying the session cookie.</summary>
     public async Task<HttpClient> LoginAsync(string email)
     {

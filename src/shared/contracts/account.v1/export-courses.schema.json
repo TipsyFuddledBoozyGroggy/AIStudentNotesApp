@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tether.invalid/account.v1/export-courses.schema.json",
+  "title": "data/courses.json (inside the export ZIP)",
+  "description": "Every course of the account, archived (hidden) ones included, oldest first (contract section 4; ADR-021 section 3.1). Optional text fields are null when the student left them empty. archivedAt is null for a course that is not archived. id is the course id in its lower-case hyphenated form, as the Courses API returns it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["courses"],
+  "properties": {
+    "courses": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/course" }
+    }
+  },
+  "$defs": {
+    "course": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "code", "term", "instructor", "color", "createdAt", "updatedAt", "archivedAt"],
+      "properties": {
+        "id": { "$ref": "account-common.schema.json#/$defs/uuid" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "code": { "type": ["string", "null"], "maxLength": 32 },
+        "term": { "type": ["string", "null"], "maxLength": 64 },
+        "instructor": { "type": ["string", "null"], "maxLength": 120 },
+        "color": { "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])" }] },
+        "createdAt": { "$ref": "account-common.schema.json#/$defs/instant" },
+        "updatedAt": { "$ref": "account-common.schema.json#/$defs/instant" },
+        "archivedAt": { "oneOf": [{ "type": "null" }, { "$ref": "account-common.schema.json#/$defs/instant" }] }
+      }
+    }
+  }
+}

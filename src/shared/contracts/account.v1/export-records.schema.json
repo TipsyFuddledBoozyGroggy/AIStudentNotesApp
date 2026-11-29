@@ -1,0 +1,440 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tether.invalid/account.v1/export-records.schema.json",
+  "title": "data/records.json (inside the export ZIP)",
+  "description": "The account's content-free records (contract sections 4 and 7; ADR-021 section 3.1), one member per module, every member present: lectures (the lecture audit and every consent record and event, including those of lectures since deleted, which survive a lecture or course delete, PO-20aw), ai (AI usage; rows that only reserved budget are left out), docs (the Demo Docs audit), syllabus (the decision audit, including that of syllabi since deleted). Lecture and syllabus ids here may name items that no longer exist. Never a login-session id, audio ticket, idempotency key or hash, keyed content hash or user id. Written with the export core (run 1) before its exporters (run 2), which must validate against it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lectures",
+    "ai",
+    "docs",
+    "syllabus"
+  ],
+  "properties": {
+    "lectures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "audit",
+        "consentRecords",
+        "consentEvents"
+      ],
+      "properties": {
+        "audit": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "lectureId",
+              "action",
+              "noticeVersion",
+              "occurredAt"
+            ],
+            "properties": {
+              "lectureId": {
+                "$ref": "#/$defs/nullableUuid"
+              },
+              "action": {
+                "enum": [
+                  "session.start",
+                  "session.pause",
+                  "session.resume",
+                  "session.stop",
+                  "session.delete",
+                  "audio_ticket.issued",
+                  "audio_ticket.rejected",
+                  "notes.requested"
+                ]
+              },
+              "noticeVersion": {
+                "$ref": "#/$defs/nullableVersion"
+              },
+              "occurredAt": {
+                "$ref": "account-common.schema.json#/$defs/instant"
+              }
+            }
+          }
+        },
+        "consentRecords": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "lectureId",
+              "courseId",
+              "kind",
+              "textVersion",
+              "courseAttested",
+              "acknowledgedAt"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "account-common.schema.json#/$defs/uuid"
+              },
+              "lectureId": {
+                "$ref": "account-common.schema.json#/$defs/uuid"
+              },
+              "courseId": {
+                "$ref": "account-common.schema.json#/$defs/uuid"
+              },
+              "kind": {
+                "const": "mic_recording"
+              },
+              "textVersion": {
+                "$ref": "#/$defs/version"
+              },
+              "courseAttested": {
+                "const": true
+              },
+              "acknowledgedAt": {
+                "$ref": "account-common.schema.json#/$defs/instant"
+              }
+            }
+          }
+        },
+        "consentEvents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "consentRecordId",
+              "lectureId",
+              "kind",
+              "textVersion",
+              "occurredAt"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "account-common.schema.json#/$defs/uuid"
+              },
+              "consentRecordId": {
+                "$ref": "account-common.schema.json#/$defs/uuid"
+              },
+              "lectureId": {
+                "$ref": "account-common.schema.json#/$defs/uuid"
+              },
+              "kind": {
+                "enum": [
+                  "Start",
+                  "Pause",
+                  "Resume",
+                  "Stop"
+                ]
+              },
+              "textVersion": {
+                "$ref": "#/$defs/version"
+              },
+              "occurredAt": {
+                "$ref": "account-common.schema.json#/$defs/instant"
+              }
+            }
+          }
+        }
+      }
+    },
+    "ai": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "usage"
+      ],
+      "properties": {
+        "usage": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "workflow",
+              "scopeKind",
+              "lectureId",
+              "syllabusId",
+              "model",
+              "promptVersion",
+              "inputTokens",
+              "cachedTokens",
+              "outputTokens",
+              "estCostMicros",
+              "latencyMs",
+              "outcome",
+              "createdAt"
+            ],
+            "properties": {
+              "workflow": {
+                "enum": [
+                  "RollingSummary",
+                  "Compaction",
+                  "QuickRecap",
+                  "Notes",
+                  "FinalSummary",
+                  "SyllabusExtract"
+                ]
+              },
+              "scopeKind": {
+                "enum": [
+                  "lecture",
+                  "syllabus"
+                ]
+              },
+              "lectureId": {
+                "$ref": "#/$defs/nullableUuid"
+              },
+              "syllabusId": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "https://schemas.tether.invalid/syllabus.v1/syllabus-common.schema.json#/$defs/id"
+                  }
+                ]
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "promptVersion": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "inputTokens": {
+                "$ref": "account-common.schema.json#/$defs/count"
+              },
+              "cachedTokens": {
+                "$ref": "account-common.schema.json#/$defs/count"
+              },
+              "outputTokens": {
+                "$ref": "account-common.schema.json#/$defs/count"
+              },
+              "estCostMicros": {
+                "$ref": "account-common.schema.json#/$defs/count"
+              },
+              "latencyMs": {
+                "$ref": "account-common.schema.json#/$defs/count"
+              },
+              "outcome": {
+                "enum": [
+                  "ok",
+                  "repaired",
+                  "invalid",
+                  "degraded",
+                  "error",
+                  "timeout",
+                  "rate_limited",
+                  "budget_denied",
+                  "stale"
+                ]
+              },
+              "createdAt": {
+                "$ref": "account-common.schema.json#/$defs/instant"
+              }
+            }
+          }
+        }
+      }
+    },
+    "docs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "audit"
+      ],
+      "properties": {
+        "audit": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "lectureId",
+              "exportId",
+              "action",
+              "provider",
+              "errorCode",
+              "notesRevision",
+              "blockCount",
+              "attempt",
+              "at"
+            ],
+            "properties": {
+              "lectureId": {
+                "$ref": "account-common.schema.json#/$defs/uuid"
+              },
+              "exportId": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/exportId"
+                  }
+                ]
+              },
+              "action": {
+                "enum": [
+                  "export_created",
+                  "export_updated",
+                  "export_unchanged",
+                  "export_failed",
+                  "doc_deleted"
+                ]
+              },
+              "provider": {
+                "const": "demo_docs"
+              },
+              "errorCode": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z_]{1,32}(?![\\s\\S])"
+                  }
+                ]
+              },
+              "notesRevision": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                ]
+              },
+              "blockCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "at": {
+                "$ref": "account-common.schema.json#/$defs/instant"
+              }
+            }
+          }
+        }
+      }
+    },
+    "syllabus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "audit"
+      ],
+      "properties": {
+        "audit": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "syllabusId",
+              "action",
+              "itemId",
+              "itemRevision",
+              "itemCount",
+              "noticeVersion",
+              "occurredAt"
+            ],
+            "properties": {
+              "syllabusId": {
+                "$ref": "https://schemas.tether.invalid/syllabus.v1/syllabus-common.schema.json#/$defs/id"
+              },
+              "action": {
+                "enum": [
+                  "syllabus_created",
+                  "approved",
+                  "skipped",
+                  "undecided",
+                  "batch_approved",
+                  "synced",
+                  "sync_removed",
+                  "item_deleted",
+                  "syllabus_deleted",
+                  "exported"
+                ]
+              },
+              "itemId": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "https://schemas.tether.invalid/syllabus.v1/syllabus-common.schema.json#/$defs/id"
+                  }
+                ]
+              },
+              "itemRevision": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ]
+              },
+              "itemCount": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ]
+              },
+              "noticeVersion": {
+                "$ref": "#/$defs/nullableVersion"
+              },
+              "occurredAt": {
+                "$ref": "account-common.schema.json#/$defs/instant"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}(?![\\s\\S])"
+    },
+    "nullableVersion": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/version"
+        }
+      ]
+    },
+    "nullableUuid": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "account-common.schema.json#/$defs/uuid"
+        }
+      ]
+    }
+  }
+}

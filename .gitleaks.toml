@@ -57,3 +57,12 @@ condition = "AND"
 paths = ['''^src/web/src/lib/syllabus/unclaimed\.test\.ts$''']
 regexTarget = "line"
 regexes = ['''key:\s*"key-[0-9]+"''']
+
+# 6. account.v1 contract fixtures (2026-11-29): the syllabus export's idempotency item keys (same "ik_" shape as block 1)
+#    and the made-up login-session UUID in the invalid fixture that proves an export may never carry one.
+[[rules.allowlists]]
+description = "account.v1 fixture itemKey identifiers (ik_ prefix) and the fixture authSessionId UUID"
+condition = "AND"
+paths = ['''^src/shared/contracts/account\.v1/fixtures/(valid|invalid)/[^/]+\.json$''']
+regexTarget = "line"
+regexes = ['''"itemKey"\s*:\s*"ik_[A-Za-z0-9_-]+"''', '''"authSessionId"\s*:\s*"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"''']

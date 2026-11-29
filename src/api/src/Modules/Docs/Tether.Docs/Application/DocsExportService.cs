@@ -6,6 +6,7 @@ using Tether.Docs.Domain;
 using Tether.Docs.Persistence;
 using Tether.Lectures.Contracts;
 using Tether.SharedKernel;
+using Tether.SharedKernel.Http;
 using Tether.SharedKernel.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;

@@ -56,6 +56,7 @@ public static class TranscriptModule
             .AddInterceptors(sp.GetRequiredService<OwnershipSaveChangesInterceptor>()));
         services.AddScoped<TranscriptWriter>();
         services.AddScoped<TranscriptReader>();
+        services.AddScoped<Tether.SharedKernel.Account.IAccountDataExporter, Application.TranscriptAccountExporter>(); // account.v1 section 4
         services.AddScoped<Tether.Transcript.Contracts.ITranscriptSegmentReader, TranscriptSegmentReader>();
 
         var options = RealtimeOptions.From(config);

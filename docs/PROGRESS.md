@@ -267,3 +267,78 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
 2. Real Azure Speech and Claude after the PO accepts the vendor terms in person.
 3. The emergency stop (`closed`) has never run in Azure. Rehearse it when the PO wants.
 4. GLS-01 follow-ups (above), none blocking.
+
+## Iteration 15 — Export all and delete everything (2026-11-29; PO-20ax, ADR-021)
+
+**Decided:**
+- **PO-20cl.** The PO answered ADR-021's four questions, each with the recommended option: a sign-in within 10 minutes before deleting; a new, empty account after signing in again; the three new lines as DRAFT; no operator delete script until before open sign-up.
+- **Design check.** Both seniors checked ADR-021 against the code on their own and agreed on the main changes. Each then checked the merged contract for blocking issues: ten in all, every one fixed in the text.
+- **LD-2026-11-29.** ADR-021 is accepted with amendments, and `docs/API_CONTRACTS_ACCOUNT.md` (account.v1) is frozen:
+  - erasure is one transaction (READ COMMITTED, 15 s deadline), with no queue, worker or 202;
+  - the five evidence tables get a deferred foreign key, so a late evidence row cannot outlive the account;
+  - "sign in again" uses the ordinary Google sign-in;
+  - the live-lecture refusal comes before the sign-in check;
+  - exporters work per item;
+  - ZIP streaming goes through an async pump (.NET 10 still writes synchronously when an entry closes; both seniors measured it);
+  - a 100 MB cap.
+- **Told to the PO.** The 10-minute rule stops a copied cookie, not someone at an unlocked laptop where Google is still signed in. An invite is removed only after the student has deleted.
+
+**Built: erasure half and web (branch `feat/account-export-delete`, not on main and never deployed before the export exists):**
+- **Backend (Opus).**
+  - The SharedKernel ports for erasure and export; the counted JSON reader moved to SharedKernel.
+  - The account.v1 API schemas and 39 fixtures.
+  - Migrations M011 and S004: delete orphan evidence, then add deferred foreign keys on the five evidence tables.
+  - `GET /me/data-controls` and `POST /me/erasure` as frozen. `POST /me/export` answers 501 until the export slice.
+- **Web (Fable).**
+  - `/settings` "Your data": the download, the two-step delete, re-sign-in through the ordinary sign-in with a same-account check, and the 20 s no-answer rule.
+  - A public `/deleted` page.
+  - The Settings link sits in Preferences > Account.
+- **Reviews, each by the senior who did not build that part.**
+  - Erasure review (Fable): ship after fixes; 1 MEDIUM and 11 LOW.
+  - Web review (Opus): ship after fixes; 2 MEDIUM and 11 LOW.
+  - All MEDIUM and most LOW were fixed. Eight LOW were accepted with reasons (findings register).
+  - Fixing AER-01 found a real defect: a dead connection went back to the pool after an unanswered COMMIT. It is fixed and tested.
+- **QA: PASS WITH ISSUES** (`docs/qa/account-erasure-qa.md`). Every reported fix confirmed.
+  - .NET 3,101 passed, 0 failed (base 3,031).
+  - Web vitest 3,716 passed (base 3,484).
+  - Playwright `account.spec.ts` 3 passed, plus the download test failing as expected on 501 (now `test.fixme`). `signin`, `delete` and `courses` specs: 20 passed, 1 skipped by the spec.
+  - 20 break attempts, no half-done delete. Bystander users were byte-identical before and after.
+- **Register:** 27 rows added, none open above LOW. 360 findings, 155 unresolved.
+- **New DRAFT lines for the PO:**
+  - "You signed in as a different account. Nothing was deleted."
+  - "Still working. Keep this page open."
+  - "We did not get an answer, so we could not confirm whether your data was deleted. Try again when you like."
+  - "Try again later. Nothing was changed."
+- **Not run:** a real screen reader or phone; real Google re-sign-in; the 10-minute window by clock (tested by setting `created_at`).
+
+**Built: the export half (same branch; f2e2ac1, 76f39b6, 252f4ab):**
+- **Endpoint.** `POST /me/export` streams a ZIP of JSON plus readable HTML pages from one snapshot, through an async pump, with the manifest last. It has its limits (a bucket, in-flight and per-hour), a size pre-check (`export_too_large`), and an erasure aborts it.
+- **Exporters.** One per module, each owner-scoped and measured; every table is exported or excluded with a reason (test).
+- **Pages.** Encoded on the server, with the CSP meta tag first, relative links only, and provenance labels: AI only on AI output, one origin line per syllabus item.
+- **Review (Fable): ship after fixes.** 2 MEDIUM: memory at the caps, and the provenance labels. 11 LOW. All 13 fixed.
+- **Memory at all caps,** in a 512 MiB / 0.25 CPU container: peak working set 273 to 279 MiB, about 60 s, ZIP 172 MiB.
+- **Typical size.** A synthetic semester (40 one-hour lectures) is a 4 MB ZIP, made in under a second on the local stack.
+- **QA: PASS WITH ISSUES** (`docs/qa/account-export-qa.md`). 4 LOW, below.
+  - .NET 3,206 passed, 1 skipped (opt-in caps).
+  - Vitest 3,716 passed.
+  - Playwright 31 passed, 1 skipped.
+  - Break attempts held: Origin and Fetch Metadata, limits, export while recording, erasure during a 100 MB export (the stream dies with no end record), no cross-user data, no identifying log line.
+  - 4 real archives checked by hand.
+- **CI** is green on 252f4ab, the secret scan included (58990b9 allow-listed made-up fixture values, scoped as before).
+- **Register:** 44 account.v1 rows in all, none open above LOW. 377 findings, 157 unresolved.
+
+**Open, all LOW (QA-AX):**
+- 01: the abort reason is logged as `client_gone`.
+- 02: "Status: read" wording.
+- 03: recap bullets shown as one paragraph.
+- 04: two at-cap exports at once on the hosted replica are unmeasured.
+
+**Not run:** screen readers and a human read of the pages (G3, G4); real Google re-sign-in; anything in Azure.
+
+**Next:**
+1. The PO's go/no-go on merging PR #33 to main and on a deploy (access stays invited; the PO approves the run).
+2. After a deploy, live checks with the PO's OK:
+   - export and delete on a throwaway invited account;
+   - the 10-minute rule through real Google;
+   - QA-AX-04 on the hosted replica.
+3. Then others can be invited (PO-20ax).

@@ -71,7 +71,7 @@ public class ServerSideSessionTests(ApiFactory factory) : IClassFixture<ApiFacto
         await factory.LoginAsync(email);
         Assert.Equal(1, await factory.ScalarAsync(
             $"select count(*) from identity.sessions where user_id = (select id from identity.users where email = '{email}')"));
-        await factory.ExecAsync($"delete from identity.users where email = '{email}'");
+        await factory.EraseUserBySqlAsync(Guid.Parse((await factory.TextAsync($"select id from identity.users where email = '{email}'"))!)); // with both evidence purges (account.v1 section 3)
         Assert.Equal(0, await factory.ScalarAsync(
             $"select count(*) from identity.sessions where user_id not in (select id from identity.users)"));
     }

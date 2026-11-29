@@ -1,0 +1,142 @@
+{
+  "lectures": {
+    "audit": [
+      {
+        "lectureId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f01",
+        "action": "session.start",
+        "noticeVersion": null,
+        "occurredAt": "2026-11-29T10:15:00Z"
+      },
+      {
+        "lectureId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f01",
+        "action": "notes.requested",
+        "noticeVersion": "notes-notice.draft-1",
+        "occurredAt": "2026-11-29T10:16:30.125Z"
+      },
+      {
+        "lectureId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f01",
+        "action": "audio_ticket.issued",
+        "noticeVersion": null,
+        "occurredAt": "2026-11-29T10:16:30.125Z"
+      },
+      {
+        "lectureId": null,
+        "action": "session.delete",
+        "noticeVersion": null,
+        "occurredAt": "2026-11-29T11:00:00+01:00"
+      }
+    ],
+    "consentRecords": [
+      {
+        "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f04",
+        "lectureId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f01",
+        "courseId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f02",
+        "kind": "mic_recording",
+        "textVersion": "consent-2026-10.draft",
+        "courseAttested": true,
+        "acknowledgedAt": "2026-11-29T10:15:00Z"
+      },
+      {
+        "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f07",
+        "lectureId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f0c",
+        "courseId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f03",
+        "kind": "mic_recording",
+        "textVersion": "consent-2026-10.draft",
+        "courseAttested": true,
+        "acknowledgedAt": "2026-11-29T10:15:00Z"
+      }
+    ],
+    "consentEvents": [
+      {
+        "id": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f05",
+        "consentRecordId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f04",
+        "lectureId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f01",
+        "kind": "Start",
+        "textVersion": "consent-2026-10.draft",
+        "occurredAt": "2026-11-29T10:15:00Z"
+      }
+    ]
+  },
+  "ai": {
+    "usage": [
+      {
+        "workflow": "QuickRecap",
+        "scopeKind": "lecture",
+        "lectureId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f01",
+        "syllabusId": null,
+        "model": "mock-extractive",
+        "promptVersion": "catchup.v2",
+        "inputTokens": 1200,
+        "cachedTokens": 0,
+        "outputTokens": 300,
+        "estCostMicros": 0,
+        "latencyMs": 12,
+        "outcome": "ok",
+        "createdAt": "2026-11-29T10:15:00Z"
+      },
+      {
+        "workflow": "SyllabusExtract",
+        "scopeKind": "syllabus",
+        "lectureId": null,
+        "syllabusId": "syl_0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f08",
+        "model": "mock-extractor",
+        "promptVersion": "syllabus.v1",
+        "inputTokens": 0,
+        "cachedTokens": 0,
+        "outputTokens": 0,
+        "estCostMicros": 0,
+        "latencyMs": 0,
+        "outcome": "budget_denied",
+        "createdAt": "2026-11-29T10:16:30.125Z"
+      }
+    ]
+  },
+  "docs": {
+    "audit": [
+      {
+        "lectureId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f01",
+        "exportId": "dxp_0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f09",
+        "action": "export_created",
+        "provider": "demo_docs",
+        "errorCode": null,
+        "notesRevision": 1,
+        "blockCount": null,
+        "attempt": 1,
+        "at": "2026-11-29T10:16:30.125Z"
+      },
+      {
+        "lectureId": "0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f0c",
+        "exportId": null,
+        "action": "doc_deleted",
+        "provider": "demo_docs",
+        "errorCode": null,
+        "notesRevision": null,
+        "blockCount": 0,
+        "attempt": 1,
+        "at": "2026-11-29T11:00:00+01:00"
+      }
+    ]
+  },
+  "syllabus": {
+    "audit": [
+      {
+        "syllabusId": "syl_0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f08",
+        "action": "approved",
+        "itemId": "itm_0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f0b",
+        "itemRevision": 2,
+        "itemCount": null,
+        "noticeVersion": null,
+        "occurredAt": "2026-11-29T10:16:30.125Z"
+      },
+      {
+        "syllabusId": "syl_0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f08",
+        "action": "exported",
+        "itemId": null,
+        "itemRevision": null,
+        "itemCount": null,
+        "noticeVersion": null,
+        "occurredAt": "2026-11-29T11:00:00+01:00"
+      }
+    ]
+  }
+}

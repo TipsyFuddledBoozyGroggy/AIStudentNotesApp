@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tether.invalid/account.v1/account-export-request.schema.json",
+  "title": "POST /api/v1/me/export (body)",
+  "description": "An empty JSON object: the route takes no option and no id (contract section 2). Sent as application/json, at most 1 KB.",
+  "type": "object",
+  "additionalProperties": false,
+  "maxProperties": 0
+}

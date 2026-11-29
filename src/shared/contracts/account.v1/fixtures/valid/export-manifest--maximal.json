@@ -1,0 +1,72 @@
+{
+  "format": "tether.export.v1",
+  "generatedAt": "2026-11-29T10:16:30.125Z",
+  "counts": {
+    "courses": 2,
+    "lectures": 1,
+    "syllabi": 1
+  },
+  "files": [
+    {
+      "path": "README.txt",
+      "bytes": 1200,
+      "sha256": "0101010101010101010101010101010101010101010101010101010101010101"
+    },
+    {
+      "path": "data/account.json",
+      "bytes": 210,
+      "sha256": "0202020202020202020202020202020202020202020202020202020202020202"
+    },
+    {
+      "path": "data/courses.json",
+      "bytes": 400,
+      "sha256": "0303030303030303030303030303030303030303030303030303030303030303"
+    },
+    {
+      "path": "index.html",
+      "bytes": 900,
+      "sha256": "0404040404040404040404040404040404040404040404040404040404040404"
+    },
+    {
+      "path": "records.html",
+      "bytes": 900,
+      "sha256": "0505050505050505050505050505050505050505050505050505050505050505"
+    },
+    {
+      "path": "data/lectures/0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f01.json",
+      "bytes": 9000,
+      "sha256": "0606060606060606060606060606060606060606060606060606060606060606"
+    },
+    {
+      "path": "data/syllabi/syl_0192f0a1-b2c3-4d5e-8f9a-0b1c2d3e4f08.json",
+      "bytes": 9000,
+      "sha256": "0707070707070707070707070707070707070707070707070707070707070707"
+    },
+    {
+      "path": "data/records.json",
+      "bytes": 700,
+      "sha256": "0808080808080808080808080808080808080808080808080808080808080808"
+    },
+    {
+      "path": "courses/c01-biology-101/l001-2026-11-29-cell-division.html",
+      "bytes": 5000,
+      "sha256": "0909090909090909090909090909090909090909090909090909090909090909"
+    },
+    {
+      "path": "courses/c01-biology-101/syllabus-1.html",
+      "bytes": 5000,
+      "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+    },
+    {
+      "path": "courses/c02-/l002-2026-11-29-.html",
+      "bytes": 0,
+      "sha256": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+    },
+    {
+      "path": "courses/c03-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/l100-2026-01-01-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.html",
+      "bytes": 1,
+      "sha256": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+    }
+  ],
+  "complete": true
+}

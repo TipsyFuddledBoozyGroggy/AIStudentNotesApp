@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tether.invalid/account.v1/export-syllabus.schema.json",
+  "title": "data/syllabi/<syllabusId>.json (inside the export ZIP)",
+  "description": "One syllabus (contract sections 4 and 7; ADR-021 section 3.1). syllabus is the existing syllabus.v1 syllabus-export document unchanged (items, decisions, snippets, unclaimed dates, mock Demo calendar events). At most one of canonicalText (the text Tether read, while it is kept) and canonicalTextRemovedAt (when the retention rule removed it) is present; neither when no text was ever kept. audit is the content-free decision record of this syllabus, oldest first; its keyed content hash is never exported. Written with the export core (run 1) before its exporter (run 2), which must validate against it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "syllabus",
+    "audit"
+  ],
+  "properties": {
+    "syllabus": {
+      "$ref": "https://schemas.tether.invalid/syllabus.v1/syllabus-export.schema.json"
+    },
+    "canonicalText": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "extractorVersion",
+        "createdAt"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50000
+        },
+        "extractorVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        }
+      }
+    },
+    "canonicalTextRemovedAt": {
+      "$ref": "account-common.schema.json#/$defs/instant"
+    },
+    "audit": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "itemId",
+          "itemRevision",
+          "itemCount",
+          "noticeVersion",
+          "occurredAt"
+        ],
+        "properties": {
+          "action": {
+            "enum": [
+              "syllabus_created",
+              "approved",
+              "skipped",
+              "undecided",
+              "batch_approved",
+              "synced",
+              "sync_removed",
+              "item_deleted",
+              "syllabus_deleted",
+              "exported"
+            ]
+          },
+          "itemId": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "https://schemas.tether.invalid/syllabus.v1/syllabus-common.schema.json#/$defs/id"
+              }
+            ]
+          },
+          "itemRevision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "integer",
+                "minimum": 0
+              }
+            ]
+          },
+          "itemCount": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "integer",
+                "minimum": 0
+              }
+            ]
+          },
+          "noticeVersion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._-]{1,64}(?![\\s\\S])"
+              }
+            ]
+          },
+          "occurredAt": {
+            "$ref": "account-common.schema.json#/$defs/instant"
+          }
+        }
+      }
+    }
+  },
+  "not": {
+    "required": [
+      "canonicalText",
+      "canonicalTextRemovedAt"
+    ]
+  }
+}

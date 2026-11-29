@@ -284,8 +284,8 @@ jobs:
       matrix:
         include:
           - shard: flows-a
-            reuse_specs: "e2e/courses.spec.ts e2e/syllabus.spec.ts e2e/syllabus-utc.spec.ts e2e/syllabus-unclaimed.spec.ts e2e/signin.spec.ts"
-            users: "alice,bob,empty,signout,lostSession,keyboard,reload,axe,axeEmpty,sylMain,sylOther,sylHostile,sylUpload,sylUtc"
+            reuse_specs: "e2e/courses.spec.ts e2e/syllabus.spec.ts e2e/syllabus-utc.spec.ts e2e/syllabus-unclaimed.spec.ts e2e/signin.spec.ts e2e/account.spec.ts"
+            users: "alice,bob,empty,signout,lostSession,keyboard,reload,axe,axeEmpty,sylMain,sylOther,sylHostile,sylUpload,sylUtc,accountData,accountErase"
             screens_specs: ""
           - shard: flows-b
             reuse_specs: "e2e/lecture.spec.ts e2e/notes.spec.ts e2e/reopen.spec.ts e2e/stop-move.spec.ts e2e/delete.spec.ts e2e/notes-export.spec.ts e2e/docs-export.spec.ts"

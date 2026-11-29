@@ -25,6 +25,8 @@ public sealed class DerivedKeys
         public const string OAuthPkce = "oauth-pkce.v1";
         /// <summary>Docs export content digest (DXD-06). Never shared with the idempotency or audit keys.</summary>
         public const string DocsContentDigest = "docs-content-digest.v1";
+        /// <summary>account.v1 section 3: the key of the <c>subjectHmac</c> in the content-free <c>account.erasure.completed</c> log line (re-erasure after a restore only).</summary>
+        public const string ErasureLedger = "erasure-ledger.v1";
     }
 
     private readonly byte[] _root;

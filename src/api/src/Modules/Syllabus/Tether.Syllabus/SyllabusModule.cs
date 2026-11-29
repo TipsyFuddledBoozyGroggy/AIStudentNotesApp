@@ -62,6 +62,9 @@ public static class SyllabusModule
         builder.Services.AddScoped<SyncService>();
         // SB-05: course purge cuts off running extraction and AI calls, audits each cascaded syllabus and removes the course's mock events
         builder.Services.AddScoped<Tether.Courses.Contracts.ICourseLifecycleHandler, SyllabusCourseLifecycleHandler>();
+        // account.v1 section 3: erasure participant (evidence purge in the transaction, job and AI cancel after the commit)
+        builder.Services.AddScoped<Tether.SharedKernel.Account.IAccountErasureParticipant, SyllabusErasureParticipant>();
+        builder.Services.AddScoped<Tether.SharedKernel.Account.IAccountDataExporter, SyllabusAccountExporter>(); // account.v1 section 4
         return builder;
     }
 

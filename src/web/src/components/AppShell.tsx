@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type Course } from "@/lib/api";
+import { SETTINGS_COPY } from "./account/copy";
 import { useAuth } from "./AuthProvider";
 import { CommandPalette, type Command } from "./CommandPalette";
 import { PreferencesPanel } from "./PreferencesPanel";
@@ -42,7 +43,8 @@ export type Template = "desk" | "sheet" | "auth" | "plain";
  * screen the lecture root lays itself out and the shell's gutters are removed (globals.css).
  */
 export function templateFor(pathname: string): Template {
-  if (pathname === "/signin") return "auth";
+  // /deleted is the public page after "Delete everything": one short message, laid out like the sign-in page.
+  if (pathname === "/signin" || pathname === "/deleted") return "auth";
   if (pathname.startsWith("/dev/")) return "plain";
   if (pathname === "/courses/new" || /^\/courses\/[^/]+\/lecture$/.test(pathname) || pathname.startsWith("/lectures/")) return "sheet";
   return "desk";
@@ -122,6 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       { id: "today", label: "Today", group: "Place", keywords: "home dashboard", run: go("/") },
       { id: "courses", label: "All courses", group: "Place", run: go("/courses") },
       { id: "add", label: "Add a course", group: "Place", keywords: "new create", run: go("/courses/new") },
+      { id: "your-data", label: SETTINGS_COPY.section, group: "Place", keywords: "settings account download copy export delete", run: go("/settings") },
     ];
     for (const c of courses ?? []) {
       const id = encodeURIComponent(c.id);
@@ -217,6 +220,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               <>
                 <h3 className="label mt-8">Account</h3>
                 <p className="mt-2">Signed in as {user.displayName}.</p>
+                {/* The way to /settings ("Download a copy of your data", "Delete everything"; ADR-021 section 7). It sits
+                    here, not in the header bar: the bar keeps its six controls and its measured geometry, the Account area
+                    already names who is signed in, and this panel does not exist on the lecture screen, so nothing about
+                    deleting is one press away while recording. Also reachable from Search or jump ("Your data"). */}
+                <p className="mt-1">
+                  <Link href="/settings" className="link inline-flex min-h-[44px] items-center" onClick={() => (pathname === "/settings" ? closePrefs() : setPrefsOpen(false))}>
+                    {SETTINGS_COPY.section}
+                  </Link>
+                </p>
               </>
             ) : null}
           </PreferencesPanel>

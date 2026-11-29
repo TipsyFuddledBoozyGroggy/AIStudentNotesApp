@@ -38,6 +38,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  // A page restored by Back or Forward from the back-forward cache comes back exactly as it was left, signed-in data
+  // and all. Ask again who is signed in, so a page left before a sign-out or before "Delete everything" does not go on
+  // showing that account (S1 item 8; account.v1: the deleted page is reached by a full page load).
+  useEffect(() => {
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) void refresh();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, [refresh]);
+
   const signOut = useCallback(async () => {
     try {
       await api.logout();
@@ -141,6 +152,43 @@ export function takeReturnPath(now: number = Date.now()): string | null {
     const v = JSON.parse(raw) as { path?: unknown; at?: unknown };
     if (typeof v.at !== "number" || now - v.at < 0 || now - v.at > RETURN_MAX_AGE_MS) return null;
     return isSafeReturnPath(v.path) ? v.path : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// "Sign in with Google again to continue" before Delete everything (account.v1 section 3, client rules). Before leaving,
+// the settings page stores the user id it left with, next to the return path. On return it opens the confirm step only if
+// GET /me gives the same id (the chooser lets the student pick another invited account) and the server says the sign-in is
+// fresh. Same tab only, read once, ignored after 10 minutes. It holds the student's own user id on their own device and
+// is cleared with every other tether.* key after a delete.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const REAUTH_KEY = "tether.signin.reauth";
+
+/** Called just before the browser leaves for a second sign-in. */
+export function rememberReauthUser(userId: string, now: number = Date.now()): void {
+  const s = storage();
+  if (!s) return;
+  try {
+    s.setItem(REAUTH_KEY, JSON.stringify({ userId, at: now }));
+  } catch {
+    /* storage full or blocked: the return then shows step 1, which is the safe side */
+  }
+}
+
+/** Read once on return: the user id the page left with, or null. Always clears the key. */
+export function takeReauthUser(now: number = Date.now()): string | null {
+  const s = storage();
+  if (!s) return null;
+  try {
+    const raw = s.getItem(REAUTH_KEY);
+    s.removeItem(REAUTH_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as { userId?: unknown; at?: unknown };
+    if (typeof v.at !== "number" || now - v.at < 0 || now - v.at > RETURN_MAX_AGE_MS) return null;
+    return typeof v.userId === "string" && v.userId.length > 0 ? v.userId : null;
   } catch {
     return null;
   }

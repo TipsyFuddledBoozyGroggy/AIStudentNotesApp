@@ -1,6 +1,6 @@
 import { notesRequestBody } from "@/lib/lecture/aiPayloads";
 import { ApiError } from "./errors";
-import type { AudioTicket, AuthMethods, Course, CourseList, CreateCourseInput, CreateSessionInput, GoogleSignInStart, LectureSessionDto, ProblemDetails, SessionList, UserProfile } from "./types";
+import type { AccountDataControls, AccountExportFile, AudioTicket, AuthMethods, Course, CourseList, CreateCourseInput, CreateSessionInput, GoogleSignInStart, LectureSessionDto, ProblemDetails, SessionList, UserProfile } from "./types";
 
 /**
  * The only module that knows how to talk HTTP to the backend. UI code depends on
@@ -9,7 +9,25 @@ import type { AudioTicket, AuthMethods, Course, CourseList, CreateCourseInput, C
  * antiforgery endpoint is specified (backend-foundation.md section 4).
  */
 export interface ApiClient {
-  getMe(): Promise<UserProfile>;
+  /** `signal` lets the erasure flow bound its one check after an unanswered delete (account.v1 section 3). */
+  getMe(opts?: { signal?: AbortSignal }): Promise<UserProfile>;
+  /**
+   * account.v1 `GET /me/data-controls`: what the "Your data" screens may offer. The body is checked against the contract's
+   * shape; anything else is refused as `malformed_response`, so no screen acts on a half-read answer. Errors: 401, 429.
+   */
+  getDataControls(): Promise<AccountDataControls>;
+  /**
+   * account.v1 `POST /me/export`, body exactly `{}`, same-origin. Resolves with the bytes received; the caller applies the
+   * end-record check (contract section 4) before saving. A stream cut while reading rejects like a network failure.
+   * Errors: 401, 403 csrf_failed, 413 export_too_large, 429 rate_limited (`retryAfterSeconds`).
+   */
+  exportAccountData(): Promise<AccountExportFile>;
+  /**
+   * account.v1 `POST /me/erasure`, body exactly `{"confirm":{"deleteEverything":true}}`. Resolves only for a 200 whose body
+   * is `{"state":"deleted"}`; a 200 with any other body rejects as `malformed_response` (status 0: treated as no answer,
+   * never as deleted). Errors: 401, 403 reauth_required, 409 invalid_state, 409 concurrency_conflict, 429 rate_limited.
+   */
+  eraseAccount(opts?: { signal?: AbortSignal }): Promise<void>;
   /** auth.v1: anonymous. Which sign-in controls to show (the server is the only authority on this). */
   getAuthMethods(): Promise<AuthMethods>;
   /**
@@ -98,14 +116,46 @@ export function createApiClient({ baseUrl, fetchImpl }: ApiClientOptions): ApiCl
         // Never a status code: this text can reach the UI (language guide A26).
         problem?.detail ?? problem?.title ?? "That did not work. Nothing was changed.",
         problem,
+        retryAfterSeconds(res),
       );
     }
     return res;
   }
 
+  /** A 2xx whose body is not what the contract says. Status 0, so every caller treats it like no answer. */
+  const malformed = () => new ApiError(0, "malformed_response", "That did not work. Nothing was changed.");
+  const json = async (res: Response): Promise<unknown> => {
+    try {
+      return (await res.json()) as unknown;
+    } catch {
+      throw malformed();
+    }
+  };
+
   return {
-    async getMe() {
-      return (await request("/me")).json() as Promise<UserProfile>;
+    async getMe(opts) {
+      return (await request("/me", { signal: opts?.signal })).json() as Promise<UserProfile>;
+    },
+    async getDataControls() {
+      const parsed = parseDataControls(await json(await request("/me/data-controls")));
+      if (!parsed) throw malformed();
+      return parsed;
+    },
+    async exportAccountData() {
+      const res = await request("/me/export", { method: "POST", body: "{}", headers: { Accept: "application/zip, application/problem+json" } });
+      let blob: Blob;
+      try {
+        blob = await res.blob();
+      } catch {
+        // The stream was cut after the first byte, when the status can no longer change (contract section 4).
+        throw new ApiError(0, "network_error", "Could not reach the server.");
+      }
+      return { blob, fileName: exportFileName(res.headers.get("Content-Disposition")) };
+    },
+    async eraseAccount(opts) {
+      const res = await request("/me/erasure", { method: "POST", body: JSON.stringify({ confirm: { deleteEverything: true } }), signal: opts?.signal });
+      const raw = await json(res);
+      if (typeof raw !== "object" || raw === null || (raw as { state?: unknown }).state !== "deleted") throw malformed();
     },
     async getAuthMethods() {
       return (await request("/auth/methods")).json() as Promise<AuthMethods>;
@@ -203,4 +253,40 @@ export function createApiClient({ baseUrl, fetchImpl }: ApiClientOptions): ApiCl
       return (await request(`/sessions/${encodeURIComponent(id)}/notes`)).json();
     },
   };
+}
+
+/** `Retry-After` as whole seconds (the API sends seconds, never a date); null when absent or not a plain number. */
+function retryAfterSeconds(res: Response): number | null {
+  const raw = res.headers.get("Retry-After")?.trim();
+  return raw !== undefined && /^\d{1,6}$/.test(raw) ? Number(raw) : null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** account.v1 `account-data-controls`, read strictly: null for anything the contract does not allow. */
+export function parseDataControls(raw: unknown): AccountDataControls | null {
+  if (!isObject(raw) || !isObject(raw.recentSignIn)) return null;
+  const { fresh, secondsLeft, windowSeconds } = raw.recentSignIn;
+  if (typeof fresh !== "boolean" || typeof windowSeconds !== "number") return null;
+  if (typeof secondsLeft !== "number" || !Number.isInteger(secondsLeft) || secondsLeft < 0 || secondsLeft > 600) return null;
+  const live = raw.liveLecture;
+  // The id becomes part of a link (`/lectures/{sessionId}`), so only the contract's uuid is accepted.
+  if (live !== null && !(isObject(live) && typeof live.sessionId === "string" && UUID.test(live.sessionId))) return null;
+  if (typeof raw.googleCopiesPossible !== "boolean") return null;
+  return {
+    // Not fresh means nothing is left to count down, whatever number came with it.
+    recentSignIn: { fresh, secondsLeft: fresh ? secondsLeft : 0, windowSeconds },
+    liveLecture: live === null ? null : { sessionId: live.sessionId as string },
+    googleCopiesPossible: raw.googleCopiesPossible,
+  };
+}
+
+/**
+ * The download's file name. Only the contract's exact shape is taken from the header (`tether-data-YYYY-MM-DD.zip`, no
+ * other variable part); anything else gets the fixed fallback, so no header text can choose a name or a file type.
+ */
+export function exportFileName(contentDisposition: string | null): string {
+  const m = contentDisposition === null ? null : /filename="(tether-data-\d{4}-\d{2}-\d{2}\.zip)"/.exec(contentDisposition);
+  return m ? m[1]! : "tether-data.zip";
 }

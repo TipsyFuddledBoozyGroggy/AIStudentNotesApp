@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Tether.Docs.Contracts;
 using Tether.Docs.Domain;
 using Tether.SharedKernel;
+using Tether.SharedKernel.Http;
 using Microsoft.AspNetCore.Http;
 
 namespace Tether.Docs.Application;

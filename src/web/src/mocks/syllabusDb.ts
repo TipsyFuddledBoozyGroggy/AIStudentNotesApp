@@ -179,6 +179,18 @@ export function remove(email: string, id: string): boolean {
   return true;
 }
 
+/** account.v1 erasure in the mock: every syllabus and replay record of one mock user. */
+export function removeAllFor(email: string): void {
+  for (const [id, e] of Object.entries(state.entries)) if (e.ownerEmail === email) delete state.entries[id];
+  const drop = <T,>(m: Record<string, T> | undefined) => {
+    for (const k of Object.keys(m ?? {})) if (k.startsWith(`${email}|`)) delete m![k];
+  };
+  drop(state.idem);
+  drop(state.syncIdem);
+  drop(state.itemIdem);
+  saveSyllabusDb();
+}
+
 export function syncIdemGet(email: string, key: string) {
   return state.syncIdem?.[`${email}|sync|${key}`];
 }

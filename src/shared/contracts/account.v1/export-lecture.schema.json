@@ -1,0 +1,873 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tether.invalid/account.v1/export-lecture.schema.json",
+  "title": "data/lectures/<sessionId>.json (inside the export ZIP)",
+  "description": "One lecture, one member per module part (contract sections 4 and 7; ADR-021 section 3.1): lecture and consent (Lectures), transcript (Transcript), ai (AI), docs (Docs). Every member is present, with empty arrays when there is nothing, so every lecture file has the same shape. Times are server instants; offsets are milliseconds from the start of the lecture's audio. A lecture that was recording when the export began is exported up to that moment (one snapshot). No login-session id, audio ticket, idempotency key or hash, cookie or user id is ever in this file. Written with the export core (run 1) before its exporters (run 2), which must validate against it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lecture",
+    "consent",
+    "transcript",
+    "ai",
+    "docs"
+  ],
+  "properties": {
+    "lecture": {
+      "$ref": "#/$defs/lecture"
+    },
+    "consent": {
+      "$ref": "#/$defs/consent"
+    },
+    "transcript": {
+      "$ref": "#/$defs/transcript"
+    },
+    "ai": {
+      "$ref": "#/$defs/ai"
+    },
+    "docs": {
+      "$ref": "#/$defs/docs"
+    }
+  },
+  "$defs": {
+    "ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}(?![\\s\\S])"
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "nullableLabel": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/label"
+        }
+      ]
+    },
+    "nullableInstant": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        }
+      ]
+    },
+    "nullableUuid": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "account-common.schema.json#/$defs/uuid"
+        }
+      ]
+    },
+    "nullableCount": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "integer",
+          "minimum": 0
+        }
+      ]
+    },
+    "lectureState": {
+      "enum": [
+        "Active",
+        "Paused",
+        "Stopped",
+        "Failed"
+      ]
+    },
+    "citations": {
+      "$ref": "https://schemas.tether.invalid/lecture.v1/common.schema.json#/$defs/citations"
+    },
+    "lecture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "courseId",
+        "title",
+        "state",
+        "startedAt",
+        "stoppedAt",
+        "demoSource",
+        "stateHistory"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "account-common.schema.json#/$defs/uuid"
+        },
+        "courseId": {
+          "$ref": "account-common.schema.json#/$defs/uuid"
+        },
+        "title": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 200
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/lectureState"
+        },
+        "startedAt": {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        },
+        "stoppedAt": {
+          "$ref": "#/$defs/nullableInstant"
+        },
+        "demoSource": {
+          "description": "true when the audio came from the Demo source replay, not a microphone.",
+          "type": "boolean"
+        },
+        "stateHistory": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "seq",
+              "state",
+              "reason",
+              "occurredAt"
+            ],
+            "properties": {
+              "seq": {
+                "$ref": "#/$defs/seq"
+              },
+              "state": {
+                "$ref": "#/$defs/lectureState"
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_]{1,100}(?![\\s\\S])"
+                  }
+                ]
+              },
+              "occurredAt": {
+                "$ref": "account-common.schema.json#/$defs/instant"
+              }
+            }
+          }
+        }
+      }
+    },
+    "consent": {
+      "description": "The recording consent evidence of this lecture: versions and times, never consent text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "records",
+        "events"
+      ],
+      "properties": {
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/consentRecord"
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/consentEvent"
+          }
+        }
+      }
+    },
+    "consentRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "textVersion",
+        "courseAttested",
+        "acknowledgedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "account-common.schema.json#/$defs/uuid"
+        },
+        "kind": {
+          "const": "mic_recording"
+        },
+        "textVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "courseAttested": {
+          "const": true
+        },
+        "acknowledgedAt": {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        }
+      }
+    },
+    "consentEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "consentRecordId",
+        "kind",
+        "textVersion",
+        "occurredAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "account-common.schema.json#/$defs/uuid"
+        },
+        "consentRecordId": {
+          "$ref": "account-common.schema.json#/$defs/uuid"
+        },
+        "kind": {
+          "enum": [
+            "Start",
+            "Pause",
+            "Resume",
+            "Stop"
+          ]
+        },
+        "textVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "occurredAt": {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        }
+      }
+    },
+    "transcript": {
+      "description": "Every stored transcript event in seq order: final segments, corrections (each keeps the final it corrects: supersedes names that revision) and gaps with their reason. Partial segments are never stored and are not here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "events"
+      ],
+      "properties": {
+        "events": {
+          "type": "array",
+          "maxItems": 20000,
+          "items": {
+            "$ref": "#/$defs/transcriptEvent"
+          }
+        }
+      }
+    },
+    "transcriptEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "seq",
+            "kind",
+            "segmentNo",
+            "startMs",
+            "endMs",
+            "text",
+            "confidence",
+            "provider",
+            "occurredAt"
+          ],
+          "properties": {
+            "seq": {
+              "$ref": "#/$defs/seq"
+            },
+            "kind": {
+              "const": "Final"
+            },
+            "segmentNo": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "startMs": {
+              "$ref": "#/$defs/ms"
+            },
+            "endMs": {
+              "$ref": "#/$defs/ms"
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "confidence": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              ]
+            },
+            "provider": {
+              "$ref": "#/$defs/label"
+            },
+            "occurredAt": {
+              "$ref": "account-common.schema.json#/$defs/instant"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "seq",
+            "kind",
+            "segmentNo",
+            "revision",
+            "supersedes",
+            "text",
+            "occurredAt"
+          ],
+          "properties": {
+            "seq": {
+              "$ref": "#/$defs/seq"
+            },
+            "kind": {
+              "const": "Correction"
+            },
+            "segmentNo": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "revision": {
+              "$ref": "#/$defs/revision"
+            },
+            "supersedes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "occurredAt": {
+              "$ref": "account-common.schema.json#/$defs/instant"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "seq",
+            "kind",
+            "fromMs",
+            "toMs",
+            "reason",
+            "occurredAt"
+          ],
+          "properties": {
+            "seq": {
+              "$ref": "#/$defs/seq"
+            },
+            "kind": {
+              "const": "Gap"
+            },
+            "fromMs": {
+              "$ref": "#/$defs/ms"
+            },
+            "toMs": {
+              "$ref": "#/$defs/ms"
+            },
+            "reason": {
+              "enum": [
+                "paused",
+                "network",
+                "device",
+                "provider"
+              ]
+            },
+            "occurredAt": {
+              "$ref": "account-common.schema.json#/$defs/instant"
+            }
+          }
+        }
+      ]
+    },
+    "ai": {
+      "description": "Everything AI made for this lecture. label is the fixed text shown before every AI-made item in the readable pages.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "summaries",
+        "recaps",
+        "notes"
+      ],
+      "properties": {
+        "label": {
+          "const": "made by AI from your transcript"
+        },
+        "summaries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/summary"
+          }
+        },
+        "recaps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/recap"
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/notes"
+          }
+        }
+      }
+    },
+    "summary": {
+      "description": "One TL;DR revision (Draft while the lecture ran, Final after Stop), with the transcript range it was based on.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "kind",
+        "status",
+        "basedOnSeq",
+        "sourceFromSeq",
+        "sourceToSeq",
+        "coveredFromMs",
+        "coveredToMs",
+        "tldr",
+        "topics",
+        "terms",
+        "citations",
+        "model",
+        "promptVersion",
+        "createdAt"
+      ],
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "kind": {
+          "enum": [
+            "Delta",
+            "Compaction"
+          ]
+        },
+        "status": {
+          "enum": [
+            "Draft",
+            "Final"
+          ]
+        },
+        "basedOnSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sourceFromSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sourceToSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coveredFromMs": {
+          "$ref": "#/$defs/ms"
+        },
+        "coveredToMs": {
+          "$ref": "#/$defs/ms"
+        },
+        "tldr": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "text",
+              "citations"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "citations": {
+                "$ref": "#/$defs/citations"
+              }
+            }
+          }
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "citations": {
+          "$ref": "#/$defs/citations"
+        },
+        "model": {
+          "$ref": "#/$defs/label"
+        },
+        "promptVersion": {
+          "$ref": "#/$defs/label"
+        },
+        "createdAt": {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        }
+      }
+    },
+    "recap": {
+      "description": "One Quick recap as it was shown (the lecture.v1 catch-up shape), with when and how it was made.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recap",
+        "model",
+        "promptVersion",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "recap": {
+          "$ref": "https://schemas.tether.invalid/lecture.v1/catchup.schema.json"
+        },
+        "model": {
+          "$ref": "#/$defs/nullableLabel"
+        },
+        "promptVersion": {
+          "$ref": "#/$defs/nullableLabel"
+        },
+        "createdAt": {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        },
+        "updatedAt": {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        }
+      }
+    },
+    "notes": {
+      "description": "One notes revision (a Make notes press), with its sections and their citations to transcript segments and times.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision",
+        "state",
+        "requestedAt",
+        "startedAt",
+        "completedAt",
+        "sections",
+        "coveredFromMs",
+        "coveredToMs",
+        "sourceFromSeq",
+        "sourceToSeq",
+        "truncated",
+        "finalSummaryRevision",
+        "finalSummaryState",
+        "model",
+        "promptVersion",
+        "noticeVersion"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "https://schemas.tether.invalid/lecture.v1/notes.schema.json#/properties/notesId"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "state": {
+          "enum": [
+            "Pending",
+            "Ready",
+            "Unavailable",
+            "BudgetLimited",
+            "NotNeeded"
+          ]
+        },
+        "requestedAt": {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        },
+        "startedAt": {
+          "$ref": "#/$defs/nullableInstant"
+        },
+        "completedAt": {
+          "$ref": "#/$defs/nullableInstant"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "https://schemas.tether.invalid/lecture.v1/notes.schema.json#/$defs/section"
+          }
+        },
+        "coveredFromMs": {
+          "$ref": "#/$defs/nullableCount"
+        },
+        "coveredToMs": {
+          "$ref": "#/$defs/nullableCount"
+        },
+        "sourceFromSeq": {
+          "$ref": "#/$defs/nullableCount"
+        },
+        "sourceToSeq": {
+          "$ref": "#/$defs/nullableCount"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "finalSummaryRevision": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/revision"
+            }
+          ]
+        },
+        "finalSummaryState": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "Ready",
+                "Unavailable",
+                "BudgetLimited",
+                "NotNeeded"
+              ]
+            }
+          ]
+        },
+        "model": {
+          "$ref": "#/$defs/nullableLabel"
+        },
+        "promptVersion": {
+          "$ref": "#/$defs/nullableLabel"
+        },
+        "noticeVersion": {
+          "$ref": "#/$defs/version"
+        }
+      }
+    },
+    "docs": {
+      "description": "The Demo Docs made from this lecture's notes (in-database stand-ins; nothing is in a Google account) and every export attempt with its outcome.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "demoDocs",
+        "exports"
+      ],
+      "properties": {
+        "demoDocs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/demoDoc"
+          }
+        },
+        "exports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/docExport"
+          }
+        }
+      }
+    },
+    "demoDoc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "blocks",
+        "version",
+        "createdAt",
+        "updatedAt",
+        "originExportId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/docId"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 400,
+          "items": {
+            "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/block"
+          }
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "createdAt": {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        },
+        "updatedAt": {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        },
+        "originExportId": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/exportId"
+            }
+          ]
+        }
+      }
+    },
+    "docExport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "notesId",
+        "provider",
+        "mode",
+        "status",
+        "outcome",
+        "contentDigest",
+        "docId",
+        "docVersion",
+        "attempt",
+        "errorCode",
+        "createdAt",
+        "completedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/exportId"
+        },
+        "notesId": {
+          "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/notesId"
+        },
+        "provider": {
+          "const": "demo_docs"
+        },
+        "mode": {
+          "enum": [
+            "create",
+            "update",
+            "create_another"
+          ]
+        },
+        "status": {
+          "enum": [
+            "succeeded",
+            "failed"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "created",
+            "updated",
+            "unchanged",
+            "failed"
+          ]
+        },
+        "contentDigest": {
+          "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/contentDigest"
+        },
+        "docId": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://schemas.tether.invalid/docs.export.v1/docs-common.schema.json#/$defs/docId"
+            }
+          ]
+        },
+        "docVersion": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ]
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "errorCode": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "provider_unavailable",
+                "rate_limited",
+                "provider_rejected",
+                "reconnect_required",
+                "doc_changed_outside",
+                "quota_exceeded"
+              ]
+            }
+          ]
+        },
+        "createdAt": {
+          "$ref": "account-common.schema.json#/$defs/instant"
+        },
+        "completedAt": {
+          "$ref": "#/$defs/nullableInstant"
+        }
+      }
+    }
+  }
+}

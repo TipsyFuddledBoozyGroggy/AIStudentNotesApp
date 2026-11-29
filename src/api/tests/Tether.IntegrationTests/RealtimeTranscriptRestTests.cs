@@ -109,7 +109,7 @@ public class RealtimeTranscriptRestTests(RealtimeFactory f) : LectureTestBase(f)
     {
         var (gone, goneId) = await StreamedAsync();
         var (_, keptId) = await StreamedAsync();
-        await F.ExecAsync($"delete from identity.users where id = '{gone.UserId}'");
+        await F.EraseUserBySqlAsync(gone.UserId); // the cascade plus both evidence purges in one transaction (account.v1 section 3)
         Assert.Equal(0, await F.ScalarAsync($"select count(*) from transcript.transcript_events where session_id = '{goneId}'"));
         Assert.Equal(0, await F.ScalarAsync($"select count(*) from transcript.audio_progress where session_id = '{goneId}'"));
         Assert.True(await F.ScalarAsync($"select count(*) from transcript.transcript_events where session_id = '{keptId}'") > 0);
