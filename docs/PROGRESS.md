@@ -254,9 +254,16 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
     - deliberately obfuscated names (ternary or `union` around a split name) still pass the guard;
     - no E2E test runs with trust on;
     - no test pins Next.js passing X-Forwarded-For through unchanged.
+- **GLS-01 deployed and verified live.** Merged as 0e55e65 after green CI. Deploy run 46190067815 (access=invited, approved by the PO) passed every check, including the new ones (API ingress internal, no trust setting on the web app, health not reachable from outside). The logs measured both open points: Azure's health probes come from 127.0.0.0/8, and the API's peer is in 100.64.0.0/10 and trusted. Live checks, each with the PO's OK (05:48 to 05:57 UTC):
+  - **One client.** A three-minute loop of starts got exactly 20 allowed, then 429, in each of three minutes (386 requests).
+  - **A second network.** During the loop the PO's phone on cellular reached Google's account screen three times. One start fell entirely inside a stretch in which the Lead's client was refused. The logs show two `signed_in` and one `not_invited` (another Google account picked: the invite check also held live).
+  - **Forged headers.** A fake X-Forwarded-For entry, or two X-Forwarded-For lines: still 20, then refused, and only after the client's own window reset. `Connection: X-Forwarded-For` is refused with 400 by Azure's ingress before it reaches the app: stricter than the bar, recorded on the register row with the Lead's judgement.
+  - **Health from outside.** Dot-segment paths got 404, `/api/health/live` 401, with the Connection header 400. Nothing answered 2xx. No shared-bucket warning in the logs.
+  - **Status.** GLS-01 is FIXED-VERIFIED. Register: open MEDIUM 50 (with GR-1), unresolved 145. Not tested: HTTP/2 and IPv6 clients.
+  - **Follow-ups added:** narrow the trusted networks to the measured 100.64.0.0/10; add the `Connection: X-Forwarded-For` variant (expect 400, no 2xx) to the smoke check's health probe.
 
 **Next (each deploy approved by the PO):**
-1. Merge the GLS-01 fix after CI, then a deploy (access=invited, new code), then its live checks.
-2. Export-all and delete-account (ADR-021, PO-20ax) before anyone else is invited.
-3. Real Azure Speech and Claude after the PO accepts the vendor terms in person.
-4. The emergency stop (`closed`) has never run in Azure. Rehearse it when the PO wants.
+1. Export-all and delete-account (ADR-021, PO-20ax) before anyone else is invited.
+2. Real Azure Speech and Claude after the PO accepts the vendor terms in person.
+3. The emergency stop (`closed`) has never run in Azure. Rehearse it when the PO wants.
+4. GLS-01 follow-ups (above), none blocking.

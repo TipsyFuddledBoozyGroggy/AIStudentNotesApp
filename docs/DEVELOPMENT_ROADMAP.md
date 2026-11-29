@@ -29,7 +29,7 @@ Every provider is a built-in stand-in today: the "Demo source" replays a fixed s
 | S5 Real speech and Claude replace the demo | **Not started** | Azure AI Speech and Claude on Azure (PO-20z, PO-20aa). No real call until the PO accepts the vendor terms in person (PO-20bl). Caps in the story: speech 120 minutes a month, AI USD 5 a month, across all users |
 
 ## Next, in order
-1. The GLS-01 fix (Lead ruling LD-2026-11-28), reviewed, then a deploy approved by the PO.
+1. ~~The GLS-01 fix~~ Done 2026-11-28: deployed (run 46190067815) and verified live (findings register).
 2. Account-wide export and delete (S2, S3) before inviting anyone else.
 3. Real providers (S5) after the PO accepts the terms.
 4. Back to the finish backlog (items 4 to 14), in the order the PO approved.

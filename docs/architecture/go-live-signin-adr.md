@@ -5,8 +5,8 @@ Implements PO-20cg step 1 and S1/S4 in `docs/product/go-live-stories.md`. No gat
 **Status (2026-11-28):** built, deployed and verified on the hosted site (`docs/PROGRESS.md` iteration 14).
 - Run A (2026-11-27, run 46083406628) made the API Production behind the Microsoft gate, and the PO signed in with Google end to end.
 - Runs B, R and B' (2026-11-28) took the gate off, rehearsed the rollback (about 6 minutes) and took the gate off for good.
-- The R6 forwarded-header measurement is done, and the Lead ruled on GLS-01 (LD-2026-11-28). The fix is built and tested locally
-  (see "Limits" below), not yet deployed.
+- The R6 forwarded-header measurement is done, and the Lead ruled on GLS-01 (LD-2026-11-28). The fix (see "Limits" below) was
+  deployed on 2026-11-28 (run 46190067815, commit 0e55e65) and verified by live checks the same day: GLS-01 is FIXED-VERIFIED.
 
 The [V] and [A] marks below are as written at design time; the progress log records what the runs have since checked.
 **[V]** = checked in the repository, **[A]** = assumed and must be proven by a test or by Run A.
@@ -153,7 +153,7 @@ Values are masked, and the invite list is reported by count.
 - Live state rows capped at 3,000.
 - Forwarded headers: as designed, they stayed untrusted until measured. Run A added a content-free log of the `X-Forwarded-For` entry count
   and whether each entry is private or public (shape only, never a value).
-- **Measured and ruled (2026-11-28, LD-2026-11-28; built for GLS-01, revised after the security review, not yet deployed):** Azure's public
+- **Measured and ruled (2026-11-28, LD-2026-11-28; built for GLS-01, revised after the security review, deployed and verified live the same day):** Azure's public
   ingress appends the real client address as the last entry and keeps what the client sent to its left, and the API's peer is private.
   The API now trusts exactly one hop and one header: the last X-Forwarded-For entry (ForwardLimit 1, pinned by a test that fails with 2),
   only from a peer in 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or 100.64.0.0/10 (`Security:TrustedProxyNetworks` in `infra/main.bicep`).
@@ -168,7 +168,8 @@ Values are masked, and the invite list is reported by count.
   template's text (and its modules) by the rules in its header; after a deploy, `infra/scripts/smoke.sh` reads the live API app and fails
   the run unless its ingress `external` and every additional port's `external` are false, and the live web app unless it has no trusted-proxy setting. Neither watches the apps
   between deploys. The shape log names the peer's internal range and says whether the peer was trusted; that alone does not show that
-  two clients get two budgets (see GLS-01 in the findings register for the live checks).
+  two clients get two budgets. The live checks that do show it ran on 2026-11-28 (GLS-01 in the findings register). They also found that
+  Azure's ingress refuses, with 400, any request whose `Connection` header names X-Forwarded-For.
 
 **Access modes (workflow input `access`, R2):**
 
