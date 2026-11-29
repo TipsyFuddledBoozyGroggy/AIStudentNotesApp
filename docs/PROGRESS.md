@@ -335,10 +335,24 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
 
 **Not run:** screen readers and a human read of the pages (G3, G4); real Google re-sign-in; anything in Azure.
 
+**Merged and deployed (2026-11-29, the PO's go):**
+- PR #33 merged to main as b911a0e.
+- Deploy run 46286481068 on b911a0e, access `invited`, approved by the PO. All three jobs passed.
+- Revisions: `tether-api--0000007` and `tether-web--0000008`, both Healthy.
+- The smoke check passed in full:
+  - Production, internal API;
+  - no Entra layer;
+  - dev login absent;
+  - Google sign-in start and callback;
+  - HSTS on the sign-in page.
+  
+  It does not cover an invited person using the app end to end.
+- At start-up, the API log shows M011 and then S004 applied. The log query found 44 lines and none with an exception, `fail:` or `crit:` (read-only query).
+- Not yet run in Azure: export, delete, and the 10-minute rule.
+
 **Next:**
-1. The PO's go/no-go on merging PR #33 to main and on a deploy (access stays invited; the PO approves the run).
-2. After a deploy, live checks with the PO's OK:
+1. Live checks with the PO's OK:
    - export and delete on a throwaway invited account;
    - the 10-minute rule through real Google;
    - QA-AX-04 on the hosted replica.
-3. Then others can be invited (PO-20ax).
+2. Then others can be invited (PO-20ax).

@@ -1,6 +1,6 @@
 # Development Roadmap
 
-**Updated 2026-11-27.** This page is the plan and where each part stands. The detailed history is in `PROGRESS.md`; decisions are in `DECISIONS.md`. Nothing here changes a release gate (`RELEASE_GATES.md` is the canonical register; 0 of 5 gates passed).
+**Updated 2026-11-29.** This page is the plan and where each part stands. The detailed history is in `PROGRESS.md`; decisions are in `DECISIONS.md`. Nothing here changes a release gate (`RELEASE_GATES.md` is the canonical register; 0 of 5 gates passed).
 
 Status words: **Done** (built, tested, in CI), **Built, not verified** (built and tested locally, not yet proven where it runs), **Designed** (a design or ADR exists, no code), **Not started**.
 
@@ -24,13 +24,13 @@ Every provider is a built-in stand-in today: the "Demo source" replays a fixed s
 |---|---|---|
 | S1 Invite-only Google sign-in replaces the test login; API in Production | **Done** (2026-11-28) | Deployed in Run A on 2026-11-27 (run 46083406628). The PO signed in with Google end to end, first behind the Entra gate and then on the public site. Open finding GLS-01 (one visitor can use up the shared sign-in start budget): measured and ruled on 2026-11-28, fix not built |
 | S4 Cut-over: Entra gate off, rollback | **Done** (2026-11-28) | Runs B (46173626699), R (46174964381, rollback about 6 minutes from approval) and B' (46175617600) passed. The site is public and invite-only. The emergency stop (`closed`) exists but has never run in Azure |
-| S2 Export all my data | **Built, reviewed, QA passed; not merged or deployed** (2026-11-29) | ADR-021 accepted, contract `API_CONTRACTS_ACCOUNT.md`; PR #33 (branch `feat/account-export-delete`); QA `qa/account-export-qa.md`. Must exist before anyone other than the PO uses Tether (PO-20ax) |
-| S3 Delete my account | **Built, reviewed, QA passed; not merged or deployed** (2026-11-29) | Same PR; QA `qa/account-erasure-qa.md`. Same PO-20ax condition |
+| S2 Export all my data | **Deployed, not yet checked live** (2026-11-29) | ADR-021 accepted, contract `API_CONTRACTS_ACCOUNT.md`; PR #33 merged (b911a0e); deploy run 46286481068 passed its smoke check; QA `qa/account-export-qa.md`. Must exist before anyone other than the PO uses Tether (PO-20ax) |
+| S3 Delete my account | **Deployed, not yet checked live** (2026-11-29) | Same PR and run; migrations M011 and S004 applied at start-up; QA `qa/account-erasure-qa.md`. Same PO-20ax condition |
 | S5 Real speech and Claude replace the demo | **Not started** | Azure AI Speech and Claude on Azure (PO-20z, PO-20aa). No real call until the PO accepts the vendor terms in person (PO-20bl). Caps in the story: speech 120 minutes a month, AI USD 5 a month, across all users |
 
 ## Next, in order
 1. ~~The GLS-01 fix~~ Done 2026-11-28: deployed (run 46190067815) and verified live (findings register).
-2. Account-wide export and delete (S2, S3) before inviting anyone else: built on PR #33; waiting for the PO's merge and deploy decision, then live checks.
+2. Account-wide export and delete (S2, S3) before inviting anyone else: merged and deployed 2026-11-29 (run 46286481068); live checks next, with the PO's OK.
 3. Real providers (S5) after the PO accepts the terms.
 4. Back to the finish backlog (items 4 to 14), in the order the PO approved.
 
