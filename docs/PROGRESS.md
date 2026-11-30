@@ -352,13 +352,25 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
 - The PO invited a second Google account of their own, signed in, made a course and a demo lecture, exported, and deleted.
 - **Export:** 9 files and 11,247 bytes, holding 1 course and 1 lecture, made in 2.2 s. The PO opened the pages and found them correct.
 - **Delete:** finished in one attempt, in 420 ms. It removed 1 lecture and 2 sign-in sessions, and 0 exports were cut off. The PO landed on the deleted page.
-- **The 10-minute rule through real Google:** the delete came 44 minutes after the first sign-in, and the log shows a fresh Google sign-in 4 s before the delete went through. That is the expected re-sign-in. The PO has not yet confirmed what the page showed.
+- **The 10-minute rule through real Google:** the delete came 44 minutes after the first sign-in, and the log shows a fresh Google sign-in 4 s before the delete went through.
+  - That fits the app's own "sign in again" step: 4 s is too short to have signed in by hand and then gone through Settings and both delete steps.
+  - It is an inference from the log. Nobody has yet seen the prompt on screen.
 - **Errors:** no exception, `fail:`, `crit:` or `warn:` line in either app.
 - **Clean-up:**
   - The PO signed in with the throwaway once more, which made a new, empty account as PO-20cl says.
   - The PO then removed the throwaway from the invite list without deleting that account. The API restart signed it out.
   - **The PO chose to leave that empty account in place.** It holds only that account's Google id, address and name.
   - The invite list is back to the PO alone.
+
+**Live check 1, second run (2026-11-30, the PO; logs read-only):**
+- **Invite again.** The PO re-invited the throwaway. Before the restart that applied it, Tether refused the account with `not_invited`. After it, the API started with 2 invite entries.
+- **Same account.** The throwaway signed in and landed in the empty account left from the first run.
+- **Data.** The PO made data, including a Demo Doc export.
+- **A second sign-in** came 3.5 minutes later. The PO says they did it themselves, so the app did not ask early.
+- **The delete** came 1.4 minutes after that. It finished in one attempt (402 ms) and removed 3 sign-in sessions, the one from the first run included. The leftover account from the first run is gone.
+- **Removing the invite:** the API restarted with 1 entry. The throwaway's next sign-in was refused with `not_invited`.
+- **Errors:** none in either app.
+- **The 10-minute rule was not exercised in this run.** No delete came more than 10 minutes after a sign-in.
 
 **Next:**
 1. The PO's go on inviting others (PO-20ax): export and delete now work live.
