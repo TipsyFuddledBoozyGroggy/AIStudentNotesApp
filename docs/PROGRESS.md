@@ -372,6 +372,11 @@ Security re-review `docs/security/m2-b3-rereview.md`: 0 Critical/High, 1 Medium 
 - **Errors:** none in either app.
 - **The 10-minute rule was not exercised in this run.** No delete came more than 10 minutes after a sign-in.
 
+**Decided after the checks:**
+- **PO-20cm:** the first run's log is enough evidence for the 10-minute rule.
+- **PO-20cn:** the AI caps are one shared total, plus a per-person daily limit. The live microphone may feed real speech, for a person's own voice only, after their own consent screen. G1 stays BLOCKED.
+
 **Next:**
-1. The PO's go on inviting others (PO-20ax): export and delete now work live.
-2. QA-AX-04, two at-cap exports at once on the hosted replica, if wanted.
+1. S5, real Speech and Claude: independent design proposals from both seniors, plus a dated re-check of the vendor facts. No real call is made before the PO accepts the terms in person.
+2. The PO's go on inviting others (PO-20ax): export and delete now work live.
+3. QA-AX-04, two at-cap exports at once on the hosted replica, if wanted.
