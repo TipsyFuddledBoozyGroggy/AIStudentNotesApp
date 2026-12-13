@@ -9,7 +9,7 @@
 #        docker run --rm --network none -v "<repository folder>:/repo:ro" -w /repo tether-smoke-rehearsal:local infra/scripts/tests/smoke-cases.sh
 #
 # alpine:3.22 resolved 2026-11-27 to this multi-arch index digest (pinned like the other images in this repository).
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 RUN apk add --no-cache bash curl jq coreutils nodejs openssl
 USER 1000
 ENTRYPOINT ["bash"]
