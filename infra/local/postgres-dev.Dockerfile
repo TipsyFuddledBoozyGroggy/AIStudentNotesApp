@@ -12,6 +12,6 @@
 # CI's image-scan job builds this image with docker compose and gates on it with no ignore list.
 #
 # postgres:16.15-alpine resolved 2026-11-28 to this multi-arch index digest. Stay on 16, the version Azure runs.
-FROM postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+FROM postgres:16.16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
 RUN apk upgrade --no-cache && rm /usr/local/bin/gosu
 USER postgres
